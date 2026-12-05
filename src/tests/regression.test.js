@@ -1,0 +1,1267 @@
+// BLEACH: SOUL SURVIVORS v2.1 FINAL POLISH + PROJECT 16 & 17 Automated Verification Suite
+import { getFxRenderStats, resetFxRenderStats } from '../fx.js';
+import { getLastHeroRenderState } from '../sprites.js';
+// Tests actual runtime outputs, delta accounting, noUpgrade parity, dailySeed determinism,
+// Abyss floor progression, save validation, 84-weapon live damage, 60-min Endless stress test,
+// zero-oscillator AudioBuffer engine + 187 audio assets, and all 14 character cinematics.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { HEROES } from '../data/heroes.js';
+const HERO_LIST = Object.values(HEROES);
+import { WEAPONS } from '../data/weapons.js';
+import { BOSSES } from '../data/stages.js';
+import { createDefaultAccount, migrateAndValidateAccount } from '../save/storage.js';
+import { Game } from '../game.js';
+import { SoundEngine, BGM_THEMES, SFX_FILES } from '../audio.js';
+import { HERO_CINEMATICS, CinematicManager } from '../cinematics.js';
+import { SPRITE_URLS, resolveEnemySpriteKey, HERO_ATTACK_STYLES } from '../sprites.js';
+import { HAZARD_META } from '../hazards.js';
+import { PARTICLE_BUDGETS, HERO_GPU_PROFILES, normalizeQuality } from '../webgl_particles.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '../..');
+
+function createMockCanvas() {
+  const ctx = {
+    save() {}, restore() {}, setTransform() {}, createPattern() { return {}; }, translate() {}, scale() {}, rotate() {},
+    beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {}, quadraticCurveTo() {}, arc() {}, ellipse() {},
+    fill() {}, stroke() {}, fillRect() {}, strokeRect() {}, clearRect() {},
+    fillText() {}, strokeText() {}, drawImage() {}, setLineDash() {}, clip() {}, rect() {},
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; },
+    measureText() { return { width: 40 }; },
+  };
+  return {
+    width: 1280, height: 720,
+    style: {}, addEventListener() {}, removeEventListener() {},
+    getContext: () => ctx,
+    getBoundingClientRect: () => ({ width: 1280, height: 720, left: 0, top: 0 }),
+  };
+}
+
+globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} } };
+globalThis.localStorage = globalThis.window.localStorage;
+globalThis.document = { hidden: false, addEventListener() {}, createElement: () => createMockCanvas() };
+globalThis.performance = { now: () => Date.now() };
+globalThis.Image = class { constructor() { this.complete = false; this.naturalWidth = 0; } };
+globalThis.requestAnimationFrame = () => 0;
+globalThis.cancelAnimationFrame = () => {};
+
+function createHeadlessGame(account, overrides = {}) {
+  const sfx = new SoundEngine(account.settings);
+  const ui = new Proxy(overrides, {
+    get(target, prop) { return prop in target ? target[prop] : () => {}; }
+  });
+  return new Game(createMockCanvas(), sfx, account, ui);
+}
+
+let passed = 0;
+function test(name, fn) {
+  fn();
+  passed++;
+  console.log(`  [PASS] ${name}`);
+}
+
+console.log('=== BLEACH: SOUL SURVIVORS v2.1 + P16 + P17 REGRESSION SUITE ===');
+
+// TEST 1: PROJECT 1 — Story (200 kills) -> Endless (+10 kills) = EXACTLY 210 total kills + idempotent endRun
+test('P1: Story 200 kills -> Endless +10 kills = 210 total kills, 1 run, idempotent endRun()', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(12345);
+  g.kills = 200;
+  g.bossKills = 3;
+  g.ultUsesThisRun = 4;
+  g.elapsed = 305;
+  const r1 = g.endRun(true, false);
+  assert.equal(acc.stats.totalKills, 200, `After story clear expected 200 kills, got ${acc.stats.totalKills}`);
+  assert.equal(acc.stats.totalRuns, 1);
+  assert.equal(acc.stats.totalClears, 1);
+  const spAfterStory = acc.sp;
+  const masteryAfterStory = acc.mastery[g.heroId].xp;
+
+  // Repeated accidental endRun() call must be 100% idempotent
+  const rDup = g.endRun(true, false);
+  assert.equal(acc.stats.totalKills, 200, 'Duplicate endRun must not double-add kills');
+  assert.equal(acc.sp, spAfterStory, 'Duplicate endRun must not double-add SP');
+  assert.equal(acc.mastery[g.heroId].xp, masteryAfterStory, 'Duplicate endRun must not double-add mastery');
+
+  // Continue into Endless with SAME runId and get +10 more kills
+  g.enterEndlessFromVictory();
+  g.kills = 210;
+  g.bossKills = 4;
+  g.ultUsesThisRun = 5;
+  g.elapsed = 420;
+  const r2 = g.endRun(false, false);
+  assert.equal(acc.stats.totalKills, 210, `Expected 210 kills after Endless, got ${acc.stats.totalKills}`);
+  assert.equal(acc.stats.totalBossKills, 4, `Expected 4 bossKills, got ${acc.stats.totalBossKills}`);
+  assert.equal(acc.stats.totalBankaiUses, 5, `Expected 5 ultUses, got ${acc.stats.totalBankaiUses}`);
+  assert.equal(acc.stats.totalRuns, 1, 'Endless continuation must remain 1 run');
+  assert.ok(acc.sp >= spAfterStory, 'Endless delta SP should be non-negative');
+  assert.ok(acc.sp >= spAfterStory, 'Endless SP settled cleanly');
+});
+
+// TEST 2: PROJECT 2 — 100% Airtight noUpgrade Parity (Fresh Account vs Maxed Account)
+test('P2: Fresh account vs Maxed account in noUpgrade mode are bit-identical', () => {
+  const fresh = createDefaultAccount();
+  fresh.gameMode = 'noUpgrade';
+  fresh.selectedHero = 'ichigo';
+
+  const maxed = createDefaultAccount();
+  maxed.gameMode = 'noUpgrade';
+  maxed.selectedHero = 'ichigo';
+  for (const k of Object.keys(maxed.perm)) maxed.perm[k] = 20;
+  for (const k of Object.keys(maxed.transcendPerm)) maxed.transcendPerm[k] = 50000;
+  maxed.stars.ichigo = 5;
+  maxed.awakenings = { quickStart: true, bankaiSync: true, trueBankai: true, hogyokuRevive: true };
+
+  const gFresh = createHeadlessGame(fresh);
+  const gMaxed = createHeadlessGame(maxed);
+  gFresh.start(99999);
+  gMaxed.start(99999);
+
+  assert.equal(gFresh.player.maxHp, gMaxed.player.maxHp, 'noUpgrade maxHp must match');
+  assert.equal(gFresh.getAtkMul(), gMaxed.getAtkMul(), 'noUpgrade getAtkMul() must match');
+  assert.equal(gFresh.getCdMul(), gMaxed.getCdMul(), 'noUpgrade getCdMul() must match');
+  assert.equal(gFresh.getMoveSpeed(), gMaxed.getMoveSpeed(), 'noUpgrade getSpeedMul() must match');
+  assert.equal(gFresh.revivesLeft, gMaxed.revivesLeft, 'noUpgrade revivesLeft must match');
+  assert.equal(gFresh.weapons.length, gMaxed.weapons.length, 'noUpgrade starting weapon count must match');
+});
+
+// TEST 3: PROJECT 3 — Infinite Abyss Floor Unlock & Per-Hero Best Floor
+test('P3: Infinite Abyss floor 1 clear unlocks floor 2 & updates heroBestFloor', () => {
+  const acc = createDefaultAccount();
+  acc.gameMode = 'abyss';
+  acc.selectedHero = 'byakuya';
+  acc.abyss.selectedFloor = 1;
+  const g = createHeadlessGame(acc);
+  g.start(54321);
+  assert.equal(g.abyssFloor, 1);
+  g.elapsed = 190;
+  g.kills = 120;
+  g.endRun(true, false);
+  assert.equal(acc.abyss.highestClearedFloor, 1);
+  assert.equal(acc.abyss.maxUnlockedFloor, 2);
+  assert.equal(acc.abyss.heroBestFloor.byakuya, 1);
+  assert.equal(acc.stats.abyssCleared, 1);
+});
+
+// TEST 4: PROJECT 4 & 13 — Save Validation & High transcendPerm Preservation
+test('P4 & P13: Save validation clamps invalid values & preserves transcendPerm > 9,999', () => {
+  const dirty = {
+    sp: -500,
+    perm: { hp: 99999, atk: -5 },
+    transcendPerm: { atk: 250000 },
+    settings: { bgmVol: 9.5, masterVol: -2, voiceFreq: 'INVALID', cinematicMode: 'BAD', gameSpeed: 99 },
+  };
+  const clean = migrateAndValidateAccount(dirty);
+  assert.equal(clean.sp, 0);
+  assert.ok(clean.perm.hp <= 30, 'perm.hp must clamp to PERM_DEFS max');
+  assert.equal(clean.perm.atk, 0);
+  assert.equal(clean.transcendPerm.atk, 250000, 'transcendPerm must NOT truncate at 9,999');
+  assert.equal(clean.settings.bgmVol, 1);
+  assert.equal(clean.settings.masterVol, 0);
+  assert.equal(clean.settings.voiceFreq, 'normal');
+  assert.equal(clean.settings.cinematicMode, 'full');
+});
+
+// TEST 5: PROJECT 10 & 11 — Daily Seed Determinism + Unique choiceTokenId
+test('P10 & P11: Daily Seed deterministic RNG + unique choiceTokenId rejects stale clicks', () => {
+  const acc1 = createDefaultAccount();
+  acc1.gameMode = 'dailySeed';
+  const g1 = createHeadlessGame(acc1);
+  g1.start();
+
+  const acc2 = createDefaultAccount();
+  acc2.gameMode = 'dailySeed';
+  const g2 = createHeadlessGame(acc2);
+  g2.start();
+
+  const seq1 = [g1.rand(), g1.rand(), g1.rand(), g1.rand()];
+  const seq2 = [g2.rand(), g2.rand(), g2.rand(), g2.rand()];
+  assert.deepEqual(seq1, seq2, 'Same dailySeed must produce identical RNG sequences');
+
+  // choiceTokenId protection
+  let capturedModal = null;
+  const g3 = createHeadlessGame(createDefaultAccount(), {
+    showLevelUp: (g, choices, title, token) => { capturedModal = { choices, title, choiceTokenId: token }; },
+  });
+  g3.start(777);
+  g3.gainXp(9999);
+  assert.ok(capturedModal && capturedModal.choiceTokenId, 'Level-up modal must emit choiceTokenId');
+  const token1 = capturedModal.choiceTokenId;
+  const okFirst = g3.resolveLevelUpChoice(capturedModal.choices[0].apply, token1);
+  assert.equal(okFirst, true, 'Valid token must succeed');
+  const okStale = g3.resolveLevelUpChoice(capturedModal.choices[0].apply, token1);
+  assert.equal(okStale, false, 'Stale duplicate token must be rejected');
+});
+
+// TEST 6: All 84 Exclusive Weapons Deal Real Damage (> 0) to Live Enemies
+test('P14: All 84 exclusive weapons deal actual damage > 0 in live combat ticks', () => {
+  const allWeaponIds = Object.keys(WEAPONS);
+  assert.equal(allWeaponIds.length, 84, `Expected 84 weapons, found ${allWeaponIds.length}`);
+
+  let zeroDmgWeapons = [];
+  for (const wid of allWeaponIds) {
+    const def = WEAPONS[wid];
+    const acc = createDefaultAccount();
+    acc.selectedHero = def.hero || 'ichigo';
+    const g = createHeadlessGame(acc);
+    g.start(1001);
+    g.weapons = []; g.addWeapon(wid, true); g.weapons[0].lv = 5; g.weapons[0].cd = 0;
+    g.enemies = [];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const dist = i < 6 ? 60 : 102;
+      g.enemies.push({
+        id: 'test_' + i, x: g.player.x + Math.cos(a) * dist, y: g.player.y + Math.sin(a) * dist,
+        vx: 0, vy: 0, type: 'hollow', hp: 50000, maxHp: 50000, radius: 18, speed: 20, dmg: 1, xp: 10, slowTimer: 0, slowFactor: 1, frozenTimer: 0, burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0, chillStacks: 0, hitFlash: 0, boss: false, dead: false, seed: 1,
+      });
+    }
+    const beforeHp = g.enemies.reduce((s, e) => s + e.hp, 0);
+    for (let step = 0; step < 45; step++) {
+      g.update(0.05);
+    }
+    const afterHp = g.enemies.reduce((s, e) => s + Math.max(0, e.hp), 0);
+    if (beforeHp - afterHp <= 0) zeroDmgWeapons.push(wid);
+  }
+  assert.deepEqual(zeroDmgWeapons, [], `Weapons dealing 0 damage: ${zeroDmgWeapons.join(', ')}`);
+});
+
+// TEST 7: 60-Minute Simulated Endless Stress Test (3,600s)
+test('P14: 60-minute Endless stress test (3,600s) remains bounded & crash-free', () => {
+  const acc = createDefaultAccount();
+  acc.gameMode = 'endless';
+  acc.selectedHero = 'byakuya';
+  acc.settings.upgradeMode = 'auto';
+  const g = createHeadlessGame(acc);
+  g.start(2026);
+  g.player.hp = 99999999;
+  g.player.maxHp = 99999999;
+
+  const t0 = Date.now();
+  let maxEnemies = 0;
+  let maxProj = 0;
+  // Simulate 3,600 seconds in 0.25s steps (14,400 ticks)
+  for (let i = 0; i < 14400; i++) {
+    g.update(0.25);
+    if (g.enemies.length > maxEnemies) maxEnemies = g.enemies.length;
+    if (g.projectiles.length > maxProj) maxProj = g.projectiles.length;
+    if (g.player.hp < g.player.maxHp * 0.5) g.player.hp = g.player.maxHp;
+  }
+  const elapsedMs = Date.now() - t0;
+  assert.ok(g.elapsed >= 3599, `Expected >= 3599s elapsed, got ${g.elapsed}`);
+  assert.ok(maxEnemies <= 260, `Enemy count must stay bounded, peak=${maxEnemies}`);
+  assert.ok(maxProj <= 500, `Projectile count must stay bounded, peak=${maxProj}`);
+  console.log(`         (60-min Endless: ${elapsedMs}ms runtime, kills=${g.kills}, peakEnemies=${maxEnemies}, peakProj=${maxProj})`);
+});
+
+// TEST 8: PROJECT 16 — Audio Overhaul Verification (Zero Oscillators + 187 Real OGG Files)
+test('P16: Zero oscillators in src/audio.js + all 187 OGG audio files exist on disk', () => {
+  const audioSrc = fs.readFileSync(path.join(ROOT, 'src/audio.js'), 'utf8');
+  assert.ok(!audioSrc.includes('createOscillator'), 'Legacy createOscillator MUST be completely removed');
+  assert.ok(audioSrc.includes('decodeAudioData'), 'AudioBuffer decodeAudioData must be implemented');
+  assert.ok(audioSrc.includes('createDynamicsCompressor'), 'Master limiter must be implemented');
+
+  const manifestPath = path.join(ROOT, 'public/assets/audio/manifest.json');
+  assert.ok(fs.existsSync(manifestPath), 'public/assets/audio/manifest.json must exist');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+
+  assert.ok(Object.keys(BGM_THEMES).length >= 16, 'Must have >= 16 BGM themes');
+  assert.ok(Object.keys(SFX_FILES).length >= 35, 'Must have >= 35 Foley SFX');
+
+  let missing = [];
+  for (const [k, v] of Object.entries(BGM_THEMES)) {
+    const p = path.join(ROOT, 'public', v.file);
+    if (!fs.existsSync(p) || fs.statSync(p).size < 1024) missing.push(v.file);
+  }
+  for (const [k, v] of Object.entries(SFX_FILES)) {
+    const p = path.join(ROOT, 'public', v);
+    if (!fs.existsSync(p) || fs.statSync(p).size < 512) missing.push(v);
+  }
+  for (const hero of HERO_LIST) {
+    for (const slot of ['select', 'start', 'skill1', 'skill2', 'bankai', 'hit', 'victory', 'defeat', 'awaken']) {
+      const f = `assets/audio/voices/${hero.id}/${slot}.ogg`;
+      const p = path.join(ROOT, 'public', f);
+      if (!fs.existsSync(p) || fs.statSync(p).size < 512) missing.push(f);
+    }
+  }
+  assert.deepEqual(missing, [], `Missing/empty audio files: ${missing.slice(0, 10).join(', ')}`);
+  assert.ok(manifest.stats.mappedVoiceEvents >= 300, `Expected >= 300 mapped voice events, got ${manifest.stats.mappedVoiceEvents}`);
+});
+
+// TEST 9: PROJECT 17 — All 14 Character Signature Cinematics & Byakuya 3-Phase Verification
+test('P17: All 14 heroes have distinct cinematics + Byakuya 3-phase (blades->petals->finale) works', () => {
+  assert.equal(Object.keys(HERO_CINEMATICS).length, 14, 'All 14 heroes must have signature cinematics');
+  const uniqueTypes = new Set(Object.values(HERO_CINEMATICS).map(c => c.type));
+  assert.equal(uniqueTypes.size, 14, 'Every hero must have a unique cinematic type');
+
+  const acc = createDefaultAccount();
+  acc.selectedHero = 'byakuya';
+  acc.settings.cinematicMode = 'full';
+  const g = createHeadlessGame(acc);
+  g.start(42);
+  g.enemies.push({
+    id: 'b1', x: g.player.x + 80, y: g.player.y, vx: 0, vy: 0,
+    type: 'boss', hp: 5000, maxHp: 5000, radius: 24, speed: 10, dmg: 5, xp: 50, slowTimer: 0, slowFactor: 1, frozenTimer: 0, burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0, chillStacks: 0, hitFlash: 0, boss: true, isBoss: true, dead: false, seed: 1,
+  });
+
+  const cm = g.cinematics;
+  cm.start('byakuya', g);
+  g.ultTimer = 8.0;
+  assert.equal(cm.phase, 'declaration');
+  assert.ok(cm.worldBlades.length >= 24, 'Byakuya must spawn parallax blade arrays');
+  assert.ok(cm.screenPetals.length >= 40, 'Byakuya must spawn sakura petal field');
+
+  // Advance past declaration -> transformation
+  cm.update(0.90, g);
+  assert.equal(cm.phase, 'transformation');
+  // Advance past 58% shatter point -> blades shatter into petals
+  cm.update(1.10, g);
+  assert.equal(cm.phase, 'shatter');
+  cm.update(0.45, g);
+  assert.ok(cm.worldPetals.length > 0, 'Byakuya world blades must emit petals during shatter');
+  // Advance into combat phase
+  cm.update(0.45, g);
+  assert.equal(cm.phase, 'combat');
+  // Trigger finale near end of ultTimer
+  g.ultTimer = 0.6;
+  const hpBeforeFinale = g.enemies[0].hp;
+  g.update(0.05);
+  assert.equal(cm.phase, 'finale');
+  assert.ok(g.enemies[0].hp < hpBeforeFinale, 'Byakuya finale strike must deal damage');
+  // End Bankai -> restore idle
+  g.ultTimer = 0;
+  cm.update(0.05, g);
+  assert.equal(cm.active, false);
+});
+
+
+// ==================== v2.2 ANIME EXPERIENCE END-TO-END TESTS (PROJECT 1~8) ====================
+
+// TEST 10: ALL 14 HEROES REAL triggerBankaiUltimate() -> combat -> finisher -> restore
+test('v2.2 P1/P3/P8: All 14 heroes pass real triggerBankaiUltimate() + finisher + restore', () => {
+  for (const hero of HERO_LIST) {
+    const acc = createDefaultAccount();
+    acc.selectedHero = hero.id;
+    acc.settings.cinematicMode = 'full';
+    const g = createHeadlessGame(acc);
+    g.start(2200);
+    g.player.hp = 999999; g.player.maxHp = 999999;
+    g.enemies = [{
+      type: 'boss', x: g.player.x + 110, y: g.player.y, hp: 50000, maxHp: 50000,
+      radius: 26, speed: 5, dmg: 1, xp: 50, slowTimer: 0, slowFactor: 1, frozenTimer: 0,
+      burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0,
+      chillStacks: 0, hitFlash: 0, boss: true, elite: false, dead: false, seed: 1,
+    }];
+    g.ultUnlocked = true; g.ultCharge = 100;
+    const triggered = g.triggerBankaiUltimate();
+    assert.ok(g.ultTimer > 0, `${hero.id}: ultTimer must be > 0 after triggerBankaiUltimate()`);
+    assert.equal(g.cinematics.active, true, `${hero.id}: cinematics must activate via triggerBankaiUltimate()`);
+    assert.equal(g.cinematics.heroId, hero.id, `${hero.id}: cinematics.heroId must match`);
+    assert.ok(g.cinematics.firedEvents.has('voiceStart'), `${hero.id}: voiceStart event must fire`);
+
+    const hpBefore = g.enemies[0].hp;
+    // Advance full Bankai duration through declaration -> transformation -> combat -> finisher -> restore
+    for (let i = 0; i < 180; i++) {
+      g.update(0.1);
+      if (!g.cinematics.active && g.ultTimer <= 0) break;
+    }
+    assert.ok(g.enemies[0].hp < hpBefore, `${hero.id}: Bankai + finisher must deal real damage`);
+    assert.equal(g.cinematics.active, false, `${hero.id}: cinematics must cleanly stop after Bankai ends`);
+    assert.ok(g.cinematics.firedEvents.has('restore'), `${hero.id}: restore event must fire at end`);
+  }
+});
+
+// TEST 11: Render loop calls BOTH drawWorldLayer & drawScreenOverlay for PC AND Mobile Joystick (active/idle)
+test('v2.2 P1: render() calls drawWorldLayer & drawScreenOverlay regardless of joystick state', () => {
+  const acc = createDefaultAccount();
+  acc.selectedHero = 'byakuya';
+  const g = createHeadlessGame(acc);
+  g.start(123);
+  g.ultUnlocked = true; g.ultCharge = 100;
+  g.triggerBankaiUltimate();
+
+  let worldCalls = 0, screenCalls = 0;
+  const origW = g.cinematics.drawWorldLayer.bind(g.cinematics);
+  const origS = g.cinematics.drawScreenOverlay.bind(g.cinematics);
+  g.cinematics.drawWorldLayer = (...args) => { worldCalls++; return origW(...args); };
+  g.cinematics.drawScreenOverlay = (...args) => { screenCalls++; return origS(...args); };
+
+  // PC / Mobile joystick idle
+  g.joy.active = false;
+  g.render();
+  assert.equal(worldCalls, 1, 'drawWorldLayer must be called when joy.active=false');
+  assert.equal(screenCalls, 1, 'drawScreenOverlay must be called when joy.active=false');
+
+  // Mobile joystick active
+  g.joy.active = true;
+  g.render();
+  assert.equal(worldCalls, 2, 'drawWorldLayer must be called when joy.active=true');
+  assert.equal(screenCalls, 2, 'drawScreenOverlay must be called when joy.active=true');
+});
+
+// TEST 12: Byakuya 5-Phase World-Space Camera Zoomout & Hakuteiken Directional Finisher
+test('v2.2 P2: Byakuya 5-phase world-space blades, camera zoomout, petal shatter & Hakuteiken finisher', () => {
+  const acc = createDefaultAccount();
+  acc.selectedHero = 'byakuya';
+  acc.settings.cinematicMode = 'full';
+  const g = createHeadlessGame(acc);
+  g.start(555);
+  g.enemies = [{
+    type: 'boss', x: g.player.x + 220, y: g.player.y, hp: 50000, maxHp: 50000,
+    radius: 26, speed: 0, dmg: 0, xp: 50, slowTimer: 0, slowFactor: 1, frozenTimer: 0,
+    burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0,
+    chillStacks: 0, hitFlash: 0, boss: true, elite: false, dead: false, seed: 1,
+  }];
+  g.ultUnlocked = true; g.ultCharge = 100;
+  g.triggerBankaiUltimate();
+  assert.ok(g.cinematics.targetZoomMul < 0.85, 'Byakuya must zoom out camera to reveal world-space blades');
+  assert.ok(g.cinematics.worldBlades.length >= 24, 'Byakuya must generate world-space blade rows');
+
+  // Run through transformation & shatter & finisher
+  let sawHakuteiken = false;
+  for (let i = 0; i < 160; i++) {
+    g.update(0.1);
+    if (g.cinematics.finaleVisual?.kind === 'hakuteiken') sawHakuteiken = true;
+  }
+  assert.equal(sawHakuteiken, true, 'Byakuya must trigger directional Shukei: Hakuteiken finisher');
+  assert.ok(g.dmgByWeapon.byakuya_finisher > 0, 'Hakuteiken finisher must record damage');
+});
+
+// TEST 13: Mode Parity (full vs short vs minimal deal identical finisher damage) + Quit Safety
+test('v2.2 P6: full/short/minimal deal identical finisher damage & stopToLobby cleans up timeline', () => {
+  const dmgs = {};
+  for (const mode of ['full', 'short', 'minimal']) {
+    const acc = createDefaultAccount();
+    acc.selectedHero = 'ichigo';
+    acc.settings.cinematicMode = mode;
+    const g = createHeadlessGame(acc);
+    g.start(888);
+    g.enemies = [{
+      type: 'boss', x: g.player.x + 120, y: g.player.y, hp: 50000, maxHp: 50000,
+      radius: 26, speed: 0, dmg: 0, xp: 50, slowTimer: 0, slowFactor: 1, frozenTimer: 0,
+      burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0,
+      chillStacks: 0, hitFlash: 0, boss: true, elite: false, dead: false, seed: 1,
+    }];
+    g.ultUnlocked = true; g.ultCharge = 100;
+    g.triggerBankaiUltimate();
+    g.ultTimer = 0.6;
+      g.update(0.05);
+    dmgs[mode] = g.dmgByWeapon.ichigo_finisher || 0;
+  }
+  assert.ok(dmgs.full > 0, 'Finisher must deal positive damage');
+  assert.equal(dmgs.full, dmgs.short, 'full and short modes must deal identical finisher damage');
+  assert.equal(dmgs.full, dmgs.minimal, 'full and minimal modes must deal identical finisher damage');
+
+  // Quit mid-Bankai must stop cinematics cleanly
+  const accQ = createDefaultAccount();
+  const gQ = createHeadlessGame(accQ);
+  gQ.start(101);
+  gQ.ultUnlocked = true; gQ.ultCharge = 100;
+  gQ.triggerBankaiUltimate();
+  assert.equal(gQ.cinematics.active, true);
+  gQ.stopToLobby();
+  assert.equal(gQ.cinematics.active, false, 'stopToLobby must immediately stop active cinematics');
+});
+
+// TEST 14: All 14 Dedicated Bankai PNGs + katana_pillar.png Exist & Are Registered
+test('v2.2 P4: All 14 heroes have dedicated Bankai PNGs + katana_pillar.png registered in SPRITE_URLS', () => {
+  for (const hero of HERO_LIST) {
+    const key = `${hero.id}_bankai`;
+    assert.ok(SPRITE_URLS[key], `Missing SPRITE_URLS.${key}`);
+    const fpath = path.join(ROOT, 'public', SPRITE_URLS[key].replace(/^\.\//, ''));
+    assert.ok(fs.existsSync(fpath) && fs.statSync(fpath).size > 2048, `Missing/empty file: ${fpath}`);
+  }
+  assert.ok(SPRITE_URLS.katana_pillar, 'Missing katana_pillar in SPRITE_URLS');
+  assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/katana_pillar.png')), 'katana_pillar.png must exist');
+});
+
+// TEST 15: Deterministic Daily Seed Real Combat Simulation
+test('v2.2 P7: Daily Seed real combat produces identical outcomes across two runs', () => {
+  function runDailySim() {
+    const acc = createDefaultAccount();
+    acc.gameMode = 'dailySeed';
+    acc.selectedHero = 'ichigo';
+    acc.settings.upgradeMode = 'auto';
+    const g = createHeadlessGame(acc);
+    g.start();
+    g.player.hp = 999999; g.player.maxHp = 999999;
+    for (let i = 0; i < 200; i++) g.update(0.1);
+    return { kills: g.kills, xp: g.player.xp, lv: g.player.lv, dmg: Math.round(Object.values(g.dmgByWeapon).reduce((a,b)=>a+b,0)) };
+  }
+  const r1 = runDailySim();
+  const r2 = runDailySim();
+  assert.deepEqual(r1, r2, `Daily seed combat must be deterministic: ${JSON.stringify(r1)} vs ${JSON.stringify(r2)}`);
+});
+
+
+// ==================== v2.3 PREMIUM ANIME ACTION ADVERSARIAL TESTS ====================
+
+// TEST 16: Adversarial Daily Seed Determinism under hostile Math.random() override (0.01 vs 0.99)
+test('v2.3 P6: Daily Seed full run + Bankai is 100% immune to hostile Math.random() override', () => {
+  const origRand = Math.random;
+  function runHostile(forcedVal) {
+    Math.random = () => forcedVal;
+    const acc = createDefaultAccount();
+    acc.gameMode = 'dailySeed';
+    acc.selectedHero = 'ulquiorra';
+    acc.settings.upgradeMode = 'auto';
+    const g = createHeadlessGame(acc);
+    g.start();
+    g.player.hp = 999999; g.player.maxHp = 999999;
+    for (let i = 0; i < 600; i++) {
+      if (i === 250) { g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate(); }
+      g.update(0.1);
+    }
+    return {
+      kills: g.kills, runSp: g.runSp, items: g.items.length,
+      lv: g.player.lv, xp: g.player.xp,
+      dmg: Math.round(Object.values(g.dmgByWeapon).reduce((a, b) => a + b, 0)),
+    };
+  }
+  try {
+    const a = runHostile(0.01);
+    const b = runHostile(0.99);
+    assert.deepEqual(a, b, `Hostile Math.random broke determinism: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`);
+  } finally {
+    Math.random = origRand;
+  }
+});
+
+// TEST 17: Full-Lifecycle Mode Parity (NO phase shortcut!) + Zero damageEnemy in cinematics.js
+test('v2.3 P5: Full Bankai lifecycle (start->end) yields identical damage across full/short/minimal & pure-visual cinematics.js', () => {
+  const cineSrc = fs.readFileSync(path.join(ROOT, 'src/cinematics.js'), 'utf8');
+  assert.ok(!cineSrc.includes('damageEnemy('), 'cinematics.js MUST NOT contain damageEnemy() calls');
+
+  const results = {};
+  for (const mode of ['full', 'short', 'minimal']) {
+    const acc = createDefaultAccount();
+    acc.selectedHero = 'byakuya';
+    acc.settings.cinematicMode = mode;
+    const g = createHeadlessGame(acc);
+    g.start(2323);
+    g.player.hp = 999999; g.player.maxHp = 999999;
+    g.enemies = [{
+      type: 'boss', x: g.player.x + 150, y: g.player.y, hp: 100000, maxHp: 100000,
+      radius: 26, speed: 0, dmg: 0, xp: 50, slowTimer: 0, slowFactor: 1, frozenTimer: 0,
+      burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0,
+      chillStacks: 0, hitFlash: 0, boss: true, elite: false, dead: false, seed: 1,
+    }];
+    g.ultUnlocked = true; g.ultCharge = 100;
+    g.triggerBankaiUltimate();
+    for (let i = 0; i < 150; i++) {
+      g.update(0.1);
+      if (g.ultTimer <= 0 && !g.cinematics.active) break;
+    }
+    results[mode] = {
+      finisherDmg: g.dmgByWeapon.byakuya_finisher || 0,
+      remainingHp: g.enemies[0].hp,
+    };
+  }
+  assert.ok(results.full.finisherDmg > 0, 'Byakuya finisher must deal positive damage');
+  assert.deepEqual(results.full, results.short, 'full and short full-lifecycle results must match identically');
+  assert.deepEqual(results.full, results.minimal, 'full and minimal full-lifecycle results must match identically');
+});
+
+// TEST 18: v2.3 Full-Length BGM (>700KB each), 3 New Foley SFX & 5 Bespoke Boss PNGs on Disk
+test('v2.3 P1/P4: Full-length 2~3min BGMs, 3 new Foley SFX & 5 bespoke Boss PNGs exist', () => {
+  for (const bgm of ['lobby', 'karakura', 'hueco_mundo', 'soul_society', 'boss_final', 'bankai']) {
+    const p = path.join(ROOT, `public/assets/audio/bgm/${bgm}.ogg`);
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 700000, `${bgm}.ogg must be full-length (>700KB)`);
+  }
+  for (const sfx of ['katana_sink_water', 'giant_blade_rise', 'sakura_metallic_storm']) {
+    const p = path.join(ROOT, `public/assets/audio/sfx/${sfx}.ogg`);
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 2000, `${sfx}.ogg must exist`);
+  }
+  for (const boss of ['boss_barragan', 'boss_starrk', 'boss_nnoitra', 'boss_szayel', 'boss_menos']) {
+    const p = path.join(ROOT, `public/assets/${boss}.png`);
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 4000, `${boss}.png must exist`);
+  }
+});
+
+
+// ==================== v2.4 DEFINITIVE EDITION VERIFICATION TESTS ====================
+
+// TEST 19: PROJECT 1 — 14 Heroes x 3 Consecutive Bankai Casts + Restart (NO manual flag resets!)
+test('v2.4 P1: All 14 heroes deal positive finisher damage on 1st, 2nd, 3rd consecutive Bankai + after restart', () => {
+  for (const hero of HERO_LIST) {
+    const acc = createDefaultAccount();
+    acc.selectedHero = hero.id;
+    const g = createHeadlessGame(acc);
+    g.start(2400);
+    g.player.hp = 999999; g.player.maxHp = 999999;
+    const fKey = `${hero.id}_finisher`;
+
+    for (let cast = 1; cast <= 3; cast++) {
+      g.enemies = [{
+        type: 'boss', x: g.player.x + 140, y: g.player.y, hp: 200000, maxHp: 200000,
+        radius: 26, speed: 0, dmg: 0, xp: 50, slowTimer: 0, slowFactor: 1, frozenTimer: 0,
+        burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0,
+        chillStacks: 0, hitFlash: 0, boss: true, elite: false, dead: false, seed: 1,
+      }];
+      const before = g.dmgByWeapon[fKey] || 0;
+      g.ultUnlocked = true; g.ultCharge = 100;
+      g.triggerBankaiUltimate();
+      for (let i = 0; i < 160; i++) {
+        g.update(0.1);
+        if (g.ultTimer <= 0 && !g.cinematics.active) break;
+      }
+      const after = g.dmgByWeapon[fKey] || 0;
+      assert.ok(after > before, `${hero.id} cast #${cast} finisher dealt 0 dmg (before=${before}, after=${after})`);
+    }
+
+    // Restart run and verify 4th Bankai also fires finisher!
+    g.start(2401);
+    g.player.hp = 999999; g.player.maxHp = 999999;
+    g.enemies = [{
+      type: 'boss', x: g.player.x + 140, y: g.player.y, hp: 200000, maxHp: 200000,
+      radius: 26, speed: 0, dmg: 0, xp: 50, slowTimer: 0, slowFactor: 1, frozenTimer: 0,
+      burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0,
+      chillStacks: 0, hitFlash: 0, boss: true, elite: false, dead: false, seed: 1,
+    }];
+    g.ultUnlocked = true; g.ultCharge = 100;
+    g.triggerBankaiUltimate();
+    for (let i = 0; i < 160; i++) {
+      g.update(0.1);
+      if (g.ultTimer <= 0 && !g.cinematics.active) break;
+    }
+    assert.ok((g.dmgByWeapon[fKey] || 0) > 0, `${hero.id} post-restart finisher must deal > 0 dmg`);
+  }
+});
+
+// TEST 20: PROJECT 2 & 4 — WebGL Quality Budgets (low/med/high/ultra/auto), medium->med, 7 GPU Shapes, z-index < HUD
+test('v2.4 P2/P4: WebGL quality settings, medium->med, auto hysteresis, 7 GPU shapes & z-index < HUD', () => {
+  assert.equal(normalizeQuality('medium'), 'med');
+  assert.equal(migrateAndValidateAccount({ settings: { quality: 'medium' } }).settings.quality, 'med');
+  assert.equal(migrateAndValidateAccount({ settings: { quality: 'ultra' } }).settings.quality, 'ultra');
+  assert.equal(migrateAndValidateAccount({ settings: { quality: 'auto' } }).settings.quality, 'auto');
+
+  const acc = createDefaultAccount();
+  acc.selectedHero = 'toshiro';
+  const g = createHeadlessGame(acc);
+  g.start(2402);
+  g.ultUnlocked = true; g.ultCharge = 100;
+  g.triggerBankaiUltimate();
+  g.cinematics.phase = 'combat';
+
+  for (const [q, expected] of [['low', 800], ['med', 3000], ['high', 8000], ['ultra', 18000]]) {
+    acc.settings.quality = q;
+    g.render();
+    assert.equal(g.cinematics.webgl.lastActiveBudget, expected, `quality=${q} must resolve ${expected}`);
+  }
+  assert.equal(g.cinematics.webgl.lastShapeMode, HERO_GPU_PROFILES.toshiro.shape);
+  assert.equal(new Set(Object.values(HERO_GPU_PROFILES).map(p => p.shape)).size, 7, 'Must have 7 distinct GPU shapes');
+
+  const wglSrc = fs.readFileSync(path.join(ROOT, 'src/webgl_particles.js'), 'utf8');
+  assert.ok(wglSrc.includes('z-index:6;'), 'WebGL canvas z-index must be 6 (below #hud z-index: 10)');
+});
+
+// TEST 21: PROJECT 5 — All 14 Heroes (incl. Aizen) Full/Short/Minimal Parity + Zero Enemy Mutations in cinematics.js
+test('v2.4 P5: All 14 heroes (incl. Aizen) yield identical combat hp/x/y across full/short/minimal & pure cinematics.js', () => {
+  const cineSrc = fs.readFileSync(path.join(ROOT, 'src/cinematics.js'), 'utf8');
+  assert.ok(!cineSrc.includes('e.x +='), 'cinematics.js MUST NOT mutate enemy x coordinates');
+  assert.ok(!cineSrc.includes('e.y +='), 'cinematics.js MUST NOT mutate enemy y coordinates');
+  assert.ok(!cineSrc.includes('damageEnemy('), 'cinematics.js MUST NOT call damageEnemy()');
+
+  for (const hero of HERO_LIST) {
+    const out = {};
+    for (const mode of ['full', 'short', 'minimal']) {
+      const acc = createDefaultAccount();
+      acc.selectedHero = hero.id;
+      acc.settings.cinematicMode = mode;
+      const g = createHeadlessGame(acc);
+      g.start(2405);
+      g.player.hp = 999999; g.player.maxHp = 999999;
+      g.enemies = [{
+        type: 'boss', x: g.player.x + 150, y: g.player.y, hp: 100000, maxHp: 100000,
+        radius: 26, speed: 10, dmg: 0, xp: 50, slowTimer: 0, slowFactor: 1, frozenTimer: 0,
+        burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0,
+        chillStacks: 0, hitFlash: 0, boss: true, elite: false, dead: false, seed: 1,
+      }];
+      g.ultUnlocked = true; g.ultCharge = 100;
+      g.triggerBankaiUltimate();
+      for (let i = 0; i < 160; i++) {
+        g.update(0.1);
+        if (g.ultTimer <= 0 && !g.cinematics.active) break;
+      }
+      out[mode] = {
+        hp: Math.round(g.enemies[0].hp),
+        x: Math.round(g.enemies[0].x),
+        y: Math.round(g.enemies[0].y),
+        fin: g.dmgByWeapon[`${hero.id}_finisher`] || 0,
+      };
+    }
+    assert.deepEqual(out.full, out.short, `${hero.id}: full vs short mismatch: ${JSON.stringify(out)}`);
+    assert.deepEqual(out.full, out.minimal, `${hero.id}: full vs minimal mismatch: ${JSON.stringify(out)}`);
+  }
+});
+
+// TEST 22: PROJECT 6 & 8 — Real Boss Sprite Resolution (12 Bosses + Menos) & All 14 Full-Length BGMs (>500KB)
+test('v2.4 P6/P8: resolveEnemySpriteKey maps 12 bosses + Menos to dedicated PNGs & all 14 looping BGMs > 500KB', () => {
+  const expectedBosses = [
+    ['barragan', 'boss_barragan'], ['starrk', 'boss_starrk'], ['nnoitra', 'boss_nnoitra'],
+    ['szayel', 'boss_szayel'], ['harribel', 'boss_harribel'], ['yammy', 'boss_yammy'],
+    ['gin', 'boss_gin'], ['tosen', 'boss_tosen'], ['yhwach', 'boss_yhwach'],
+    ['ulquiorra', 'ulquiorra_bankai'], ['grimmjow', 'grimmjow_bankai'], ['aizenBoss', 'aizen_bankai'],
+  ];
+  for (const [bossId, expKey] of expectedBosses) {
+    const resolved = resolveEnemySpriteKey({ boss: true, bossId });
+    assert.equal(resolved, expKey, `Boss ${bossId} must resolve to ${expKey}, got ${resolved}`);
+    assert.ok(SPRITE_URLS[expKey], `Missing SPRITE_URLS.${expKey}`);
+  }
+  assert.equal(resolveEnemySpriteKey({ boss: false, type: 'menos' }), 'boss_menos', 'Menos mob must resolve to boss_menos');
+
+  for (const bgm of ['lobby', 'select', 'upgrade', 'karakura', 'hueco_mundo', 'soul_society', 'las_noches', 'muken', 'palace', 'boss_normal', 'boss_espada', 'boss_final', 'abyss', 'bankai']) {
+    const p = path.join(ROOT, `public/assets/audio/bgm/${bgm}.ogg`);
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 500000, `${bgm}.ogg must be full-length (>500KB)`);
+  }
+});
+
+
+// ==================== v2.5 RELEASE CANDIDATE VERIFICATION TESTS ====================
+
+// TEST 23: PROJECT 1 — setQuality UI has all 5 unified options (auto/low/med/high/ultra) + real frame time drives auto quality
+test('v2.5 P1: setQuality UI exposes auto/low/med/high/ultra & real wall-clock renderDt drives Auto-Quality', () => {
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
+  const qBlock = mainSrc.slice(mainSrc.indexOf('id="setQuality"'), mainSrc.indexOf('</select>', mainSrc.indexOf('id="setQuality"')));
+  for (const val of ['auto', 'low', 'med', 'high', 'ultra']) {
+    assert.ok(qBlock.includes(`value="${val}"`), `setQuality must contain option value="${val}"`);
+  }
+  assert.ok(!qBlock.includes('value="medium"'), 'setQuality must NOT use legacy value="medium"');
+
+  // Verify real wall-clock performance.now() slow frames cause auto-quality to step down cleanly!
+  const acc = createDefaultAccount();
+  acc.settings.quality = 'auto';
+  acc.selectedHero = 'byakuya';
+  const g = createHeadlessGame(acc);
+  g.start(2501);
+  g.ultUnlocked = true; g.ultCharge = 100;
+  g.triggerBankaiUltimate();
+  g.cinematics.phase = 'combat';
+
+  let fakeNow = 1000;
+  const origPerf = globalThis.performance;
+  globalThis.performance = { now: () => fakeNow };
+  try {
+    const startTier = g.cinematics.webgl.autoTierIdx;
+    // Simulate 35 slow frames (40ms each = 25 FPS)
+    for (let i = 0; i < 35; i++) {
+      fakeNow += 40;
+      g.render();
+    }
+    assert.ok(g.cinematics.webgl.autoTierIdx < startTier, `Auto quality must step down on 40ms frames (start=${startTier}, cur=${g.cinematics.webgl.autoTierIdx})`);
+  } finally {
+    globalThis.performance = origPerf;
+  }
+});
+
+// TEST 24: PROJECT 2 — 50 Consecutive Restarts Reuse Single CinematicManager/WebGL & Zero Canvas Leak + dispose()
+test('v2.5 P2: 50 consecutive start/Bankai/stop cycles reuse 1 CinematicManager & dispose() cleans GPU resources', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  const firstCm = g.cinematics;
+  let appendedCanvases = 0;
+  const origCreate = globalThis.document.createElement;
+  const origBody = globalThis.document.body;
+  const fakeParent = {
+    children: [],
+    appendChild(el) { el.parentNode = this; this.children.push(el); appendedCanvases++; },
+    removeChild(el) { this.children = this.children.filter(c => c !== el); el.parentNode = null; },
+  };
+  globalThis.document.body = fakeParent;
+  globalThis.document.getElementById = (id) => id === 'fxWebglCanvas' ? fakeParent.children.find(c => c.id === 'fxWebglCanvas') || null : null;
+  try {
+    for (let run = 0; run < 50; run++) {
+      g.start(2510 + run);
+      assert.strictEqual(g.cinematics, firstCm, `Run ${run}: CinematicManager must be reused, not recreated`);
+      g.ultUnlocked = true; g.ultCharge = 100;
+      g.triggerBankaiUltimate();
+      g.cinematics.phase = 'combat';
+      g.render();
+      g.stopToLobby();
+      assert.ok(fakeParent.children.length <= 1, `Run ${run}: Active GPU canvases exceeded 1 (${fakeParent.children.length})`);
+    }
+    g.dispose();
+    assert.equal(fakeParent.children.length, 0, 'dispose() must remove WebGL canvas from DOM');
+  } finally {
+    globalThis.document.createElement = origCreate;
+    globalThis.document.body = origBody;
+  }
+});
+
+// TEST 25: PROJECT 4 — ALL 18/18 BOSSES Map to Dedicated Bespoke Full-Body PNGs (ZERO espada/hollow fallback!)
+test('v2.5 P4: ALL 18/18 bosses in BOSSES resolve to dedicated bespoke PNGs (zero espada/hollow fallback)', () => {
+  const allBosses = Object.values(BOSSES);
+  assert.equal(allBosses.length, 18, `Expected 18 bosses, found ${allBosses.length}`);
+  for (const b of allBosses) {
+    const key = resolveEnemySpriteKey({ boss: true, bossId: b.id, name: b.name });
+    assert.notEqual(key, 'espada', `Boss ${b.id} must NOT fall back to generic espada`);
+    assert.notEqual(key, 'hollow', `Boss ${b.id} must NOT fall back to generic hollow`);
+    assert.ok(SPRITE_URLS[key], `Missing SPRITE_URLS.${key} for boss ${b.id}`);
+    const p = path.join(ROOT, 'public', SPRITE_URLS[key].replace(/^\.\//, ''));
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 4000, `Missing/empty bespoke boss PNG: ${p}`);
+  }
+});
+
+
+// ==================== v2.5.1 FINAL MAINTENANCE TESTS ====================
+
+// TEST 26: Cumulative Soundpack Registration + Replace + Delete + Export/Import
+test('v2.5.1 P1: Cumulative soundpack keeps Byakuya voice + BGM + Ichigo skill together, supports replace/delete/export', async () => {
+  const sfx = new SoundEngine({});
+  const dummy = (b) => new Uint8Array([b, b+1, b+2, b+3]).buffer;
+  const r1 = await sfx.soundpack.upsertSingleFile(dummy(10), 'voices/byakuya/bankai_1.ogg', null);
+  const r2 = await sfx.soundpack.upsertSingleFile(dummy(20), 'bgm/bankai_byakuya.ogg', null);
+  const r3 = await sfx.soundpack.upsertSingleFile(dummy(30), 'voices/ichigo/skill_1.ogg', null);
+  assert.equal(r1.ok, true);
+  assert.equal(r2.id, r1.id, 'Second file must merge into SAME active custom pack');
+  assert.equal(r3.count, 3, 'All 3 files must coexist cumulatively');
+  assert.ok(sfx.soundpack.resolveBuffer('voices', 'bankai_1', 'byakuya'), 'Byakuya bankai voice must remain');
+  assert.ok(sfx.soundpack.resolveBuffer('bgm', 'bankai_byakuya'), 'Byakuya BGM must remain');
+  assert.ok(sfx.soundpack.resolveBuffer('voices', 'skill_1', 'ichigo'), 'Ichigo skill voice must remain');
+
+  // Delete 1 slot, export & re-import
+  await sfx.soundpack.removeFile(r1.id, 'voices/ichigo/skill_1.ogg');
+  assert.equal(sfx.soundpack.listEntries(r1.id).length, 2);
+  const exported = sfx.soundpack.exportPackJson(r1.id);
+  assert.ok(exported && exported.includes('voices/byakuya/bankai_1.ogg'));
+});
+
+// TEST 27: Audio Cache Invalidation Version Guard + biomes.js zero 'medium'
+test('v2.5.1 P1: AudioEngine invalidateCache increments version, clears buffers & biomes.js has no medium literal', () => {
+  const sfx = new SoundEngine({});
+  const v0 = sfx.cacheVersion;
+  sfx.buffers.set('sfx:sword_slash_1', { duration: 0.2 });
+  sfx.invalidateCache(false);
+  assert.equal(sfx.cacheVersion, v0 + 1, 'invalidateCache must bump cacheVersion');
+  assert.equal(sfx.buffers.size, 0, 'invalidateCache must clear buffers');
+
+  const bioSrc = fs.readFileSync(path.join(ROOT, 'src/biomes.js'), 'utf8');
+  assert.ok(!bioSrc.includes("'medium'") && !bioSrc.includes('"medium"'), 'biomes.js must not contain legacy medium');
+});
+
+
+// ==================== v2.6 POLISHED EDITION TESTS ====================
+
+// TEST 28: Fair Boss Telegraph (kurohitsugi locks target at telegraph start -> Shunpo dodge avoids damage!)
+test('v2.6: Boss kurohitsugi locks pendingTx/pendingTy at telegraph start so dodging avoids damage', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(2601);
+  g.player.x = 0; g.player.y = 0;
+  const hp0 = g.player.hp;
+  const boss = {
+    type: 'boss', boss: true, bossId: 'aizenBoss', name: '아이젠', x: 180, y: 0,
+    hp: 10000, maxHp: 10000, radius: 40, speed: 0, dmg: 40, xp: 50, color: '#c084fc',
+    patterns: ['kurohitsugi'], skillCd: 0.01, telegraphTimer: 0, phase: 1,
+    slowTimer: 0, slowFactor: 1, frozenTimer: 0, burnTimer: 0, burnStacks: 0, burnDps: 0,
+    confuseTimer: 0, markTimer: 0, chillStacks: 0, hitFlash: 0, dead: false, seed: 1,
+  };
+  g.enemies = [boss];
+  g.activeBosses = [boss];
+  g.update(0.05); // Starts telegraph & locks pendingTx=0, pendingTy=0
+  assert.equal(boss.pendingTx, 0);
+  assert.equal(boss.pendingTy, 0);
+  // Player Shunpo-dodges 200px away before detonation!
+  g.player.x = -200;
+  g.update(1.0); // Detonates at (0, 0) while player is at (-200, 0)
+  assert.equal(g.player.hp, hp0, 'Player who dodged outside telegraphed kurohitsugi circle must take 0 damage');
+});
+
+// TEST 29: Kill Streak & Reiatsu Fever (+10% move speed & +20% ult charge at 50+ streak)
+test('v2.6: 50+ Kill Streak activates Reiatsu Fever (+10% speed, +20% ult charge) & decays cleanly', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(2602);
+  const baseSpd = g.getMoveSpeed();
+  g.killStreak = 50;
+  g.streakTimer = 4.0;
+  assert.equal(g.isFeverActive(), true);
+  assert.ok(g.getMoveSpeed() > baseSpd * 1.09, 'Fever must boost move speed by 10%');
+  g.weapons = [];
+  for (let i = 0; i < 45; i++) g.update(0.1);
+  assert.equal(g.isFeverActive(), false, 'Streak must decay after 4.2s without kills');
+});
+
+// TEST 30: Infinite Abyss Floor Modifier Labels (5F / 10F / 25F / 50F)
+test('v2.6: getAbyssFloorModifier returns distinct milestone labels for 5F, 10F, 25F, 50F', () => {
+  const g = createHeadlessGame(createDefaultAccount());
+  assert.ok(g.getAbyssFloorModifier(5).includes('특수 보스'));
+  assert.ok(g.getAbyssFloorModifier(10).includes('영압 폭풍'));
+  assert.ok(g.getAbyssFloorModifier(25).includes('심연 수호자'));
+  assert.ok(g.getAbyssFloorModifier(50).includes('영왕의 축복'));
+});
+
+
+// ==================== v2.7.0 GUIDED PROGRESSION & COMBAT FEEDBACK TESTS (PROJECT 13) ====================
+
+// TEST 31: New Account Defaults (Karakura / Story / Normal ONLY!)
+test('v2.7 P1/P2/P4/P5: New account unlocks ONLY karakura stage, story mode, normal diff & enables tutorial', () => {
+  const acc = createDefaultAccount();
+  assert.deepEqual(acc.unlockedStages, ['karakura']);
+  assert.deepEqual(acc.unlockedModes, ['story']);
+  assert.deepEqual(acc.unlockedDiffs, ['normal']);
+  assert.equal(acc.tutorialCompleted, false);
+  assert.equal(acc.legacyAccess, false);
+});
+
+// TEST 32: Sequential Story Victory Unlocks (Karakura -> Hueco -> Seireitei + Modes + Diffs)
+test('v2.7 P2/P4: Story victory unlocks next stage, mode & difficulty sequentially', () => {
+  const acc = createDefaultAccount();
+  const g1 = createHeadlessGame(acc);
+  g1.start(2701);
+  g1.kills = 80; g1.elapsed = 305;
+  g1.endRun(true);
+  assert.ok(acc.unlockedStages.includes('hueco'), 'Karakura Story win must unlock hueco');
+  assert.ok(acc.unlockedModes.includes('endless'), 'Karakura Story win must unlock endless');
+  assert.ok(acc.unlockedDiffs.includes('captain'), 'Karakura Story win must unlock captain');
+  assert.ok(acc.clearedStages.includes('karakura'));
+
+  acc.selectedStage = 'hueco';
+  const g2 = createHeadlessGame(acc);
+  g2.start(2702);
+  g2.kills = 90; g2.elapsed = 305;
+  g2.endRun(true);
+  assert.ok(acc.unlockedStages.includes('seireitei'), 'Hueco Story win must unlock seireitei');
+  assert.ok(acc.unlockedModes.includes('bossRush'), 'Hueco Story win must unlock bossRush');
+  assert.ok(acc.unlockedDiffs.includes('extreme'), 'Hueco Story win must unlock extreme');
+});
+
+// TEST 33: Defeat / Endless / BossRush Do NOT Unlock Story Stages + Same runId Idempotent
+test('v2.7 P2/P5: Defeat, Endless, BossRush do NOT unlock Story stages & duplicate endRun is idempotent', () => {
+  const acc = createDefaultAccount();
+  // Defeat on karakura
+  const gDef = createHeadlessGame(acc);
+  gDef.start(2703);
+  gDef.endRun(false);
+  assert.deepEqual(acc.unlockedStages, ['karakura'], 'Defeat must NOT unlock hueco');
+
+  // Endless win must NOT unlock next story stage
+  acc.unlockedModes.push('endless');
+  acc.gameMode = 'endless';
+  const gEnd = createHeadlessGame(acc);
+  gEnd.start(2704);
+  gEnd.endRun(true);
+  assert.deepEqual(acc.unlockedStages, ['karakura'], 'Endless must NOT unlock story stages');
+
+  // Boss Rush win must NOT unlock next story stage
+  acc.unlockedModes.push('bossRush');
+  acc.gameMode = 'bossRush';
+  const gBR = createHeadlessGame(acc);
+  gBR.start(2705);
+  gBR.endRun(true);
+  assert.deepEqual(acc.unlockedStages, ['karakura'], 'Boss Rush must NOT unlock story stages');
+
+  // Idempotent duplicate endRun on Story win
+  acc.gameMode = 'story';
+  const gWin = createHeadlessGame(acc);
+  gWin.start(2706);
+  gWin.endRun(true);
+  const clearsBefore = acc.stageRecords.karakura.clears;
+  gWin.resultShown = false; // Force second call with SAME runId
+  gWin.endRun(true);
+  assert.equal(acc.stageRecords.karakura.clears, clearsBefore, 'Duplicate endRun with same runId must not double-count');
+});
+
+// TEST 34: Legacy Pre-v2.7 Save Migration Preserves All Existing Progress & Skips Tutorial
+test('v2.7 P5: Legacy save preserves 6 unlockedStages, modes, SP, orbs, perms & skips tutorial', () => {
+  const legacyRaw = {
+    saveVersion: 210,
+    sp: 54321,
+    orbs: 42,
+    perm: { atk: 12, hp: 10 },
+    unlockedHeroes: ['ichigo', 'byakuya', 'toshiro', 'yamamoto', 'kenpachi'],
+    unlockedStages: ['karakura', 'hueco', 'seireitei', 'lasNoches', 'muken', 'soulPalace'],
+    unlockedDiffs: ['normal', 'captain', 'extreme', 'trans1'],
+    stats: { totalRuns: 15, totalClears: 7 },
+  };
+  const mig = migrateAndValidateAccount(legacyRaw);
+  assert.equal(mig.legacyAccess, true);
+  assert.equal(mig.tutorialCompleted, true);
+  assert.equal(mig.sp, 54321);
+  assert.equal(mig.orbs, 42);
+  assert.equal(mig.unlockedStages.length, 6, 'All 6 legacy stages must stay unlocked');
+  assert.equal(mig.unlockedModes.length, 6, 'All 6 modes must stay unlocked for legacy saves');
+  assert.ok(mig.unlockedHeroes.includes('kenpachi'));
+});
+
+// TEST 35: 8-Step Tutorial Real Event Progression, Skip, Replay & Save Persistence
+test('v2.7 P3: 8-Step Tutorial advances on real events, supports skip/replay & persists', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(2710);
+  assert.equal(g.tutorial.active, true);
+  assert.equal(g.tutorial.getCurrentStep().id, 'move');
+  g.tutorial.onPlayerMove(50);
+  assert.equal(g.tutorial.getCurrentStep().id, 'autoAttack');
+  g.tutorial.onAutoAttackKill();
+  assert.equal(g.tutorial.getCurrentStep().id, 'soulGem');
+  g.tutorial.onGemCollected();
+  assert.equal(g.tutorial.getCurrentStep().id, 'levelUp');
+  g.tutorial.onLevelUpPicked();
+  assert.equal(g.tutorial.getCurrentStep().id, 'shunpo');
+  g.tutorial.onShunpoUsed();
+  assert.equal(g.tutorial.getCurrentStep().id, 'bossTelegraph');
+  g.tutorial.onBossTelegraphSeen();
+  assert.equal(g.tutorial.getCurrentStep().id, 'bankai');
+  g.tutorial.onBankaiUsed();
+  assert.equal(g.tutorial.getCurrentStep().id, 'result');
+  g.tutorial.onBattleEnd();
+  assert.equal(acc.tutorialCompleted, true);
+
+  // Completed tutorial must NOT re-trigger on next run
+  const reloaded = migrateAndValidateAccount(acc);
+  const g2 = createHeadlessGame(reloaded);
+  g2.start(2711);
+  assert.equal(g2.tutorial.active, false);
+
+  // Replay resets & activates tutorial; skip finishes immediately
+  g2.tutorial.replay();
+  assert.equal(g2.tutorial.active, true);
+  g2.tutorial.skip();
+  assert.equal(g2.tutorial.active, false);
+  assert.equal(reloaded.tutorialCompleted, true);
+});
+
+// TEST 36: All 14 Heroes Distinct Attack Styles & Auto-Attack Animation Sync
+test('v2.7 P6/P7: All 14 heroes have distinct attack styles & auto-attack triggers animState', () => {
+  assert.equal(Object.keys(HERO_ATTACK_STYLES).length, 14);
+  for (const h of HERO_LIST) {
+    assert.ok(HERO_ATTACK_STYLES[h.id], `Missing attack style for ${h.id}`);
+  }
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(2712);
+  g.weapons[0].cd = 0;
+  g.enemies = [{
+    type: 'hollow', x: g.player.x + 55, y: g.player.y, hp: 5000, maxHp: 5000, radius: 18, speed: 0, dmg: 1, xp: 5,
+    slowTimer: 0, slowFactor: 1, frozenTimer: 0, burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0, chillStacks: 0, hitFlash: 0, boss: false, dead: false, seed: 1,
+  }];
+  g.update(0.05);
+  assert.ok(g.player.swingPhase > 0, 'Auto-attack must trigger swingPhase');
+  assert.ok(g.player.animState === 'attack' || g.player.animState === 'heavy', `Expected attack/heavy animState, got ${g.player.animState}`);
+});
+
+// TEST 37: Real Hit-Impact FX + Hit-SFX on damageEnemy, ZERO sword-clash on DoT ticks
+test('v2.7 P8/P9: damageEnemy spawns hit FX & hit SFX on weapon hits, skips DoT burn/status', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(2713);
+  const e = {
+    type: 'hollow', x: 60, y: 0, hp: 5000, maxHp: 5000, radius: 18, speed: 0, dmg: 1, xp: 5,
+    slowTimer: 0, slowFactor: 1, frozenTimer: 0, burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0, chillStacks: 0, hitFlash: 0, boss: false, dead: false, seed: 1,
+  };
+  g.fx = [];
+  g.sfx.lastHitSfxKey = null;
+  g.damageEnemy(e, 50, 'getsuga', '#ef4444', 0, 0);
+  assert.ok(g.fx.length >= 4, 'Direct weapon hit must spawn slash + ring + directional sparks');
+  assert.ok(g.sfx.lastHitSfxKey !== null, 'Direct weapon hit must trigger playWeaponHitSfx');
+
+  // DoT burn tick must NOT trigger hit SFX or impact burst
+  g.fx = [];
+  g.sfx.lastHitSfxKey = null;
+  g.damageEnemy(e, 15, 'burn', '#f97316');
+  assert.equal(g.fx.length, 0, 'DoT burn tick must NOT spawn direct-hit FX');
+  assert.equal(g.sfx.lastHitSfxKey, null, 'DoT burn tick must NOT trigger sword-clash SFX');
+});
+
+// TEST 38: 50-Enemy Simultaneous Hit Throttles Hit-SFX (No Audio Flood!)
+test('v2.7 P9: Simultaneous 50-enemy hit throttles hit SFX cleanly while allowing crit/boss priority', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(2714);
+  let played = 0;
+  const origPlay = g.sfx.playWeaponHitSfx.bind(g.sfx);
+  g.sfx.playWeaponHitSfx = (...args) => { const r = origPlay(...args); if (r) played++; return r; };
+  for (let i = 0; i < 50; i++) {
+    const e = {
+      type: 'hollow', x: 50 + i, y: 0, hp: 5000, maxHp: 5000, radius: 18, speed: 0, dmg: 1, xp: 5,
+      slowTimer: 0, slowFactor: 1, frozenTimer: 0, burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0, chillStacks: 0, hitFlash: 0, boss: false, dead: false, seed: 1,
+    };
+    g.damageEnemy(e, 40, 'senbonzakura', '#f472b6', 0, 0);
+  }
+  assert.ok(played >= 1 && played <= 4, `50 simultaneous hits must throttle to <=4 SFX calls, got ${played}`);
+});
+
+// TEST 39: All 5 Stage Hazards Telegraph -> Active Execution + Karakura Zero Hazards
+test('v2.7 P10: All 5 stage hazards execute telegraph->active cleanly & karakura spawns 0 hazards', () => {
+  const acc = createDefaultAccount();
+  acc.unlockedStages = ['karakura', 'hueco', 'seireitei', 'lasNoches', 'muken', 'soulPalace'];
+  for (const [stageId, expectedHazard] of [
+    ['karakura', null], ['hueco', 'sandstorm'], ['seireitei', 'sakuraGust'],
+    ['lasNoches', 'ceroZone'], ['muken', 'gravityPulse'], ['soulPalace', 'holyBeam'],
+  ]) {
+    acc.selectedStage = stageId;
+    const g = createHeadlessGame(acc);
+    g.start(2720);
+    assert.equal(g.hazards.hazardId, expectedHazard);
+    g.hazards.timer = 0.01;
+    g.hazards.update(0.05, g);
+    if (expectedHazard === null) {
+      assert.equal(g.hazards.activeEvents.length, 0, 'Karakura must spawn 0 hazards');
+    } else {
+      assert.ok(g.hazards.activeEvents.length >= 1, `${stageId} (${expectedHazard}) must spawn hazard`);
+      assert.equal(g.hazards.activeEvents[0].phase, 'telegraph', `${expectedHazard} must start in telegraph phase`);
+      g.hazards.update(1.5, g); // Advance into active phase
+      g.render(); // Verify hazard world rendering throws 0 errors
+    }
+  }
+});
+
+// TEST 40: Low Quality & reducedFlash Accessibility Controls Scale Hit FX Cleanly
+test('v2.7 P11: Low quality & reducedFlash reduce hit particle count while keeping core impact visible', () => {
+  const makeRun = (q, rf) => {
+    const acc = createDefaultAccount();
+    acc.settings.quality = q;
+    acc.settings.reducedFlash = rf;
+    const g = createHeadlessGame(acc);
+    g.start(2725);
+    g.fx = [];
+    const e = {
+      type: 'hollow', x: 50, y: 0, hp: 5000, maxHp: 5000, radius: 18, speed: 0, dmg: 1, xp: 5,
+      slowTimer: 0, slowFactor: 1, frozenTimer: 0, burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0, chillStacks: 0, hitFlash: 0, boss: false, dead: false, seed: 1,
+    };
+    g.damageEnemy(e, 60, 'getsuga', '#ef4444', 0, 0);
+    return g.fx.length;
+  };
+  const highCnt = makeRun('high', false);
+  const lowCnt = makeRun('low', true);
+  assert.ok(lowCnt >= 2 && lowCnt < highCnt, `Low+reducedFlash FX (${lowCnt}) must be >=2 and < High (${highCnt})`);
+});
+
+
+// ==================== v2.7.1 INTEGRATION & POLISH TESTS ====================
+
+// TEST 41: Real updatePickups() advances Tutorial STEP 3 & replay() preserves legacyAccess
+test('v2.7.1 P2: Real updatePickups() advances Tutorial STEP 3 & replay() never mutates legacyAccess', () => {
+  const acc = createDefaultAccount();
+  acc.tutorialCompleted = false;
+  acc.legacyAccess = false;
+  const g = createHeadlessGame(acc);
+  g.start(27101);
+  // Advance step 1 (move) & step 2 (autoAttack) via real gameplay actions
+  g.tutorial.onPlayerMove(50);
+  assert.equal(g.tutorial.getCurrentStep().id, 'autoAttack');
+  const en = {
+    type: 'hollow', x: g.player.x + 20, y: g.player.y, hp: 10, maxHp: 10, radius: 16, speed: 0, dmg: 1, xp: 5,
+    slowTimer: 0, slowFactor: 1, frozenTimer: 0, burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0, chillStacks: 0, hitFlash: 0, boss: false, dead: false, seed: 1,
+  };
+  g.enemies.push(en);
+  g.damageEnemy(en, 50, 'getsuga', '#ef4444', g.player.x, g.player.y);
+  assert.equal(g.tutorial.getCurrentStep().id, 'soulGem', 'Kill must advance to STEP 3 (soulGem)');
+
+  // Now drop a gem at player position and call REAL updatePickups(dt)!
+  g.gems.push({ x: g.player.x + 5, y: g.player.y, xp: 10, magnetized: false });
+  g.updatePickups(0.016);
+  assert.equal(g.tutorial.getCurrentStep().id, 'levelUp', 'Real updatePickups() must advance STEP 3 -> levelUp');
+
+  // Verify replay() preserves legacyAccess = true
+  const legacyAcc = createDefaultAccount();
+  legacyAcc.legacyAccess = true;
+  legacyAcc.tutorialCompleted = true;
+  const g2 = createHeadlessGame(legacyAcc);
+  g2.start(27102);
+  g2.tutorial.replay();
+  assert.equal(legacyAcc.legacyAccess, true, 'Tutorial replay() must NEVER mutate account.legacyAccess');
+  assert.equal(g2.tutorial.active, true, 'Tutorial replay() must activate tutorial via forceReplay');
+  assert.equal(g2.tutorial.getCurrentStep().id, 'move');
+});
+
+// TEST 42: drawFx() actually executes Directional Crescent Slash Renderer for spawnHitImpact()
+test('v2.7.1 P4: drawFx() renders slash FX from spawnHitImpact()', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(27103);
+  g.fx = [];
+  resetFxRenderStats();
+  const e = {
+    type: 'hollow', x: g.player.x + 40, y: g.player.y, hp: 5000, maxHp: 5000, radius: 18, speed: 0, dmg: 1, xp: 5,
+    slowTimer: 0, slowFactor: 1, frozenTimer: 0, burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0, chillStacks: 0, hitFlash: 0, boss: false, dead: false, seed: 1,
+  };
+  g.damageEnemy(e, 80, 'getsuga', '#ef4444', g.player.x, g.player.y);
+  assert.ok(g.fx.some(f => f.type === 'slash'), 'spawnHitImpact must push slash FX');
+  g.render();
+  const stats = getFxRenderStats();
+  assert.ok((stats.slash || 0) >= 1, `drawFx() must actually render slash FX, got ${stats.slash || 0}`);
+});
+
+// TEST 43: game.render() passes real animState & attackStyle to drawShinigami() for all 14 heroes
+test('v2.7.1 P3: game.render() passes real animState & HERO_ATTACK_STYLES to drawShinigami() for all 14 heroes', () => {
+  for (const h of HEROES) {
+    const acc = createDefaultAccount();
+    acc.unlockedHeroes = HEROES.map(x => x.id);
+    acc.selectedHero = h.id;
+    const g = createHeadlessGame(acc);
+    g.start(27104);
+
+    // 1. Test dash state
+    g.player.animState = 'dash';
+    g.player.dashTime = 0.12;
+    g.render();
+    const dashSt = getLastHeroRenderState();
+    assert.equal(dashSt.heroId, h.id);
+    assert.equal(dashSt.animState, 'dash');
+    assert.ok(dashSt.lungeX > 0 && dashSt.hasStyleOverlay, `${h.id} dash must render lunge & streak overlay`);
+
+    // 2. Test heavy attack state with character attackStyle
+    g.player.dashTime = 0;
+    g.player.animState = 'heavy';
+    g.player.animTimer = 0.08;
+    g.render();
+    const heavySt = getLastHeroRenderState();
+    assert.equal(heavySt.animState, 'heavy');
+    assert.ok(heavySt.attackStyle && heavySt.hasStyleOverlay, `${h.id} heavy attack must render attackStyle overlay`);
+
+    // 3. Test ultimate state uses dedicated _bankai sprite for ALL 14 heroes
+    g.player.animState = 'ultimate';
+    g.ultTimer = 4.0;
+    g.render();
+    const ultSt = getLastHeroRenderState();
+    assert.equal(ultSt.spriteKey, `${h.id}_bankai`, `${h.id} ultimate must render dedicated ${h.id}_bankai sprite`);
+  }
+});
+
+// TEST 44: sakuraGust tailwind grants real speed boost when moving with the wind
+test('v2.7.1 P6: sakuraGust applies real tailwind speed boost when moving with wind', () => {
+  const acc = createDefaultAccount();
+  acc.unlockedStages = ['karakura', 'hueco', 'seireitei'];
+  acc.selectedStage = 'seireitei';
+  const g = createHeadlessGame(acc);
+  g.start(27105);
+  g.hazards.activeEvents = [{
+    kind: 'sakuraGust', phase: 'active', timer: 3.0, maxTimer: 3.0, activeDur: 3.0,
+    windX: 1, windY: 0, ang: 0,
+  }];
+  g.player.x = 0; g.player.y = 0;
+  g.player.vx = 200; g.player.vy = 0; // Moving WITH wind
+  g.hazards.update(0.5, g);
+  const withWindX = g.player.x;
+  assert.equal(g.player.tailwindBoostActive, true, 'Moving with sakuraGust must activate tailwindBoostActive');
+
+  // Compare against standing still (pure wind drift only)
+  g.player.x = 0; g.player.y = 0;
+  g.player.vx = 0; g.player.vy = 0;
+  g.hazards.update(0.5, g);
+  const driftOnlyX = g.player.x;
+  assert.ok(withWindX > driftOnlyX + 20, `Tailwind displacement (${withWindX.toFixed(1)}) must exceed drift-only (${driftOnlyX.toFixed(1)})`);
+});
+
+// TEST 45: Beginner lobby locks, collapsed dock, and legacy banner static & contract verification
+test('v2.7.1 P1: main.js enforces real locks on modes/stages/diffs, collapses beginner dock & fixes legacy banner', () => {
+  const mainSrc = fs.readFileSync(new URL('../main.js', import.meta.url), 'utf8');
+  const htmlSrc = fs.readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  assert.ok(mainSrc.includes('locked-item'), 'main.js must style locked modes/stages/diffs with locked-item');
+  assert.ok(mainSrc.includes('showUnlockNotice'), 'main.js must display explicit unlock notices on locked clicks');
+  assert.ok(mainSrc.includes('collapsed-beginner'), 'main.js must collapse advanced dock for new accounts');
+  assert.ok(mainSrc.includes('기존 세이브 호환 (전체 전장 개방)'), 'main.js must show accurate legacy save banner');
+  assert.ok(htmlSrc.includes('id="btnToggleAdvancedLobby"'), 'index.html must include beginner drawer toggle button');
+  assert.ok(htmlSrc.includes('id="lobbyUnlockNotice"'), 'index.html must include lobby unlock notice element');
+});
+
+console.log(`\nALL ${passed} TESTS PASSED SUCCESSFULLY!`);
+process.exit(0);

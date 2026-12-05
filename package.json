@@ -1,0 +1,16 @@
+{
+  "name": "bleach-soul-survivors",
+  "version": "2.7.1",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node src/tests/regression.test.js",
+    "sim": "node src/tests/balance.sim.js"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}
