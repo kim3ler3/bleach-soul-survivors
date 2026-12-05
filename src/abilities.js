@@ -5,12 +5,10 @@ import { spawnDeathBurst } from './fx.js';
 
 export function activateHeroUltimate(game) {
   const h = game.hero;
-  const durBonus = (game.heroStars >= 4 ? 4 : 0)
-    + game._perm('ultDur') * 0.5
-    + (game.passives.spiritCycle || 0) * 1.2;
-
+  // v2.7.2: 20s Bankai transformation + 30s total cooldown (guarantees >= 10s Shikai state between Bankai uses!)
   game.ultCharge = 0;
-  game.ultTimer = 10.5 + durBonus;
+  game.ultTimer = 20.0;
+  game.ultCooldown = 30.0;
   game.ultFinisherFired = false;
   game.aizenDecoy = (h.id === 'aizen') ? { x: game.player.x + 110, y: game.player.y - 40 } : null;
   game.ultMaxTimer = game.ultTimer;
@@ -21,9 +19,7 @@ export function activateHeroUltimate(game) {
   game.shake = 18 * (game.account.settings.shakeIntensity ?? 1);
   if (game.cinematics) { game.cinematics.start(h.id, game); } else { game.sfx.bankai(h.id); }
 
-  // Auto-awaken signature weapon if it's Lv.5
-  const sig = game.weapons.find(w => w.id === h.startWeapon);
-  if (sig && !sig.evo && sig.lv >= 5) sig.evo = true;
+  // Keep base weapon in Shikai permanently; temporary Bankai empowerment runs strictly while ultTimer > 0
 
   if (game.account.settings.showCutin !== false) {
     game.ui.showCutin(h.portrait, h.ultKicker, h.ultName);
@@ -83,15 +79,33 @@ export function updateHeroUltimate(game, dt) {
         });
       }
     } else if (h.id === 'byakuya') {
-      // Homing Senbonzakura Kageyoshi pink petal storm
-      for (let i = 0; i < 6; i++) {
-        const a = (game.ultPhase * 0.7) + (i * Math.PI * 2) / 6;
-        game.projectiles.push({
-          kind: 'petal', weaponId: sigId, evo: true, homing: true,
-          x: game.player.x, y: game.player.y,
-          vx: Math.cos(a) * 520, vy: Math.sin(a) * 520,
-          angle: a, dmg: baseDmg * 0.72, pierce: 3, radius: 13, color: '#f472b6', life: 1.4, hitSet: new Set(),
-        });
+      // Byakuya 20s Bankai: Phase 1 (first 5s) = Full-screen Petal Storm (slice + Bleed + Slow)
+      //                     Phase 2 (next 15s) = All-direction Homing Petal Storm (360deg homing blades)
+      const ultElapsed = (game.ultMaxTimer || 20.0) - game.ultTimer;
+      if (ultElapsed < 5.0) {
+        const screenR = Math.max(680, (Math.max(game.width || 1280, game.height || 720) * 0.68) / Math.max(0.55, game.zoom || 1.0));
+        for (let ei = game.enemies.length - 1; ei >= 0; ei--) {
+          const e = game.enemies[ei];
+          if (!e || e.dead || e.hp <= 0) continue;
+          if (Math.hypot(e.x - game.player.x, e.y - game.player.y) <= screenR) {
+            e.slowTimer = Math.max(e.slowTimer || 0, 1.3);
+            e.slowFactor = Math.min(e.slowFactor || 1, 0.58);
+            e.bleedTimer = Math.max(e.bleedTimer || 0, 2.5);
+            e.bleedDps = Math.max(e.bleedDps || 0, baseDmg * 0.60);
+            game.damageEnemy(e, Math.round(baseDmg * 0.42), sigId, '#f472b6', game.player.x, game.player.y, 0.25);
+          }
+        }
+      } else {
+        // Phase 2 (15s): All-direction 360deg homing Senbonzakura blades
+        for (let i = 0; i < 6; i++) {
+          const a = (game.ultPhase * 0.7) + (i * Math.PI * 2) / 6;
+          game.projectiles.push({
+            kind: 'petal', weaponId: sigId, evo: true, homing: true,
+            x: game.player.x, y: game.player.y,
+            vx: Math.cos(a) * 540, vy: Math.sin(a) * 540,
+            angle: a, dmg: baseDmg * 0.72, pierce: 3, radius: 13, color: '#f472b6', life: 1.35, hitSet: new Set(),
+          });
+        }
       }
     } else if (h.id === 'toshiro') {
       // Daiguren Hyorinmaru freezing domain + bonus vs frozen

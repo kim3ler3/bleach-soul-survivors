@@ -1,3 +1,4 @@
+import { resolveAttackStyleContract, ANIM_FPS, ANIM_FRAME_COUNTS } from './rig_animation.js';
 import { spawnHitImpact } from './fx.js';
 import { applyStoryStageClear } from './save/storage.js';
 import { TutorialManager } from './tutorial.js';
@@ -205,7 +206,7 @@ export class Game {
 
     this.player = {
       x: 0, y: 0, vx: 0, vy: 0, facingX: 1,
-      walkPhase: 0, swingPhase: 0, animState: 'idle', animTimer: 0, attackStyle: 'slash',
+      walkPhase: 0, swingPhase: 0, animState: 'idle', animTimer: 0, animClock: 0, animFrame: 0, attackStyle: 'horizontalSlash', attackContract: null,
       hp: maxHp, maxHp, shield: 0, shieldTimer: 12,
       speed: this.hero.speed,
       lv: 1, xp: 0, xpNeed: 24,
@@ -276,6 +277,7 @@ export class Game {
     this.ultUnlocked = false;
     this.ultCharge = 0;
     this.ultTimer = 0;
+    this.ultCooldown = 0;
     this.ultMaxTimer = 12;
     this.ultTick = 0;
     this.ultPhase = 0;
@@ -305,23 +307,30 @@ export class Game {
 
     this.lastTime = performance.now();
     const loop = (now) => {
-      const dt = Math.min((now - this.lastTime) / 1000, 0.05);
-      this.lastTime = now;
-      if (this.running && !this.isPaused()) {
-        if (this.hitstop > 0) {
-          this.hitstop -= dt;
-        } else {
-          const steps = this.speedMul >= 3 ? 3 : this.speedMul > 1.25 ? 2 : 1;
-          const stepDt = (dt * this.speedMul) / steps;
-          for (let sIdx = 0; sIdx < steps; sIdx++) {
-            if (!this.running || this.isPaused()) break;
-            this.update(stepDt);
+      try {
+        const dt = Math.min(Math.max(0, (now - this.lastTime) / 1000), 0.05);
+        this.lastTime = now;
+        if (this.running && !this.isPaused()) {
+          if (this.hitstop > 0) {
+            this.hitstop = Math.max(0, this.hitstop - dt);
+          } else {
+            const steps = this.speedMul >= 3 ? 3 : this.speedMul > 1.25 ? 2 : 1;
+            const stepDt = (dt * this.speedMul) / steps;
+            for (let sIdx = 0; sIdx < steps; sIdx++) {
+              if (!this.running || this.isPaused()) break;
+              this.update(stepDt);
+            }
           }
         }
-      }
-      if (this.running) {
-        this.render();
-        this.rafId = requestAnimationFrame(loop);
+        if (this.running) {
+          this.render();
+        }
+      } catch (err) {
+        console.error('[Game Loop Error Recovered]', err);
+      } finally {
+        if (this.running) {
+          this.rafId = requestAnimationFrame(loop);
+        }
       }
     };
     this.rafId = requestAnimationFrame(loop);
@@ -527,21 +536,35 @@ export class Game {
 
   canEvolve(w) { return !w.evo && w.lv >= 5; }
   hasEvoSynergy(w) { return (this.passives[WEAPONS[w.id].passive] || 0) >= 1; }
-  hasBankaiActive() { return this.weapons.some(w => w.evo); }
+  hasBankaiActive() { return this.ultTimer > 0; }
 
   triggerHeroAttackAnim(wDef, evolved = false) {
     if (!this.player) return;
+    const isHeavy = !!(evolved || wDef?.behavior === 'meleeCleave' || wDef?.behavior === 'beam' || wDef?.behavior === 'meteor' || wDef?.behavior === 'executeMark');
+    const contract = resolveAttackStyleContract(
+      this.hero?.id || 'ichigo',
+      wDef?.id || this.hero?.startWeapon,
+      wDef?.behavior || 'slashWave',
+      'swing',
+      isHeavy ? 1.25 : 1.0,
+      isHeavy
+    );
+    this.player.attackContract = contract;
+    this.player.attackStyle = contract.animationType;
     if (this.ultTimer > 0) {
-      this.player.animState = 'ultimate';
+      this.player.animState = 'awakening';
       this.player.swingPhase = Math.max(this.player.swingPhase, 1.0);
       return;
     }
     if (this.player.dashTime > 0) return;
-    const isHeavy = evolved || wDef?.behavior === 'nova' || wDef?.behavior === 'beam' || wDef?.behavior === 'meteor';
-    this.player.animState = isHeavy ? 'heavy' : 'attack';
-    this.player.animTimer = isHeavy ? 0.28 : 0.18;
+    // Smooth non-jittering transition: do not reset animClock mid-swing if already swinging!
+    const nextState = isHeavy ? 'heavy' : 'attack';
+    if (this.player.animState !== nextState) {
+      this.player.animState = nextState;
+      this.player.animClock = 0;
+    }
+    this.player.animTimer = Math.max(this.player.animTimer || 0, isHeavy ? 0.34 : 0.24);
     this.player.swingPhase = Math.max(this.player.swingPhase, isHeavy ? 1.15 : 0.85);
-    this.player.attackStyle = wDef?.behavior || 'slash';
   }
 
   triggerDash() {
@@ -565,7 +588,7 @@ export class Game {
   }
 
   triggerBankaiUltimate() {
-    if (!this.ultUnlocked || this.ultTimer > 0 || this.ultCharge < 100) return;
+    if (!this.ultUnlocked || this.ultTimer > 0 || this.ultCooldown > 0 || this.ultCharge < 100) return;
     activateHeroUltimate(this);
     this.tutorial?.onBankaiUsed();
   }
@@ -578,6 +601,7 @@ export class Game {
       // Visual cinematics animate independently so full/short/minimal yield identical combat outcomes
     }
     this.elapsed += dt;
+    if (this.ultCooldown > 0) this.ultCooldown = Math.max(0, this.ultCooldown - dt);
     if (this.streakTimer > 0) { this.streakTimer -= dt; if (this.streakTimer <= 0) this.killStreak = 0; }
     this.orbitAngle += dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 38);
@@ -653,7 +677,29 @@ export class Game {
     }
 
     this.hazards?.update(dt, this);
-    if (this.player.animTimer > 0) { this.player.animTimer -= dt; if (this.player.animTimer <= 0) this.player.animState = this.isMoving ? 'run' : 'idle'; } else if (this.player.dashTime > 0) { this.player.animState = 'dash'; } else { this.player.animState = this.isMoving ? 'run' : 'idle'; }
+    // v2.7.2 FPS-independent articulated animation state machine & frame clock
+    if (this.ultTimer > 0) {
+      this.player.animState = 'awakening';
+    } else if (this.player.dashTime > 0) {
+      if (this.player.animState !== 'dash') this.player.animClock = 0;
+      this.player.animState = 'dash';
+    } else if (this.player.animTimer > 0) {
+      this.player.animTimer -= dt;
+      if (this.player.animTimer <= 0) {
+        this.player.animState = this.isMoving ? 'run' : 'idle';
+        this.player.animClock = 0;
+      }
+    } else {
+      const baseState = this.isMoving ? 'run' : 'idle';
+      if (this.player.animState !== baseState) {
+        this.player.animState = baseState;
+        this.player.animClock = 0;
+      }
+    }
+    this.player.animClock = (this.player.animClock || 0) + dt;
+    const _fps = ANIM_FPS[this.player.animState] || 10;
+    const _cnt = ANIM_FRAME_COUNTS[this.player.animState] || 4;
+    this.player.animFrame = Math.floor(this.player.animClock * _fps) % _cnt;
     if (this.isMoving) this.tutorial?.onPlayerMove(Math.hypot(this.player.vx, this.player.vy) * dt);
     this.updateSpawning(dt);
 
@@ -979,6 +1025,17 @@ export class Game {
       if (e.markTimer > 0) e.markTimer -= dt;
 
       // Burn DoT
+      if (e.bleedTimer > 0) {
+        e.bleedTimer -= dt;
+        const bdmg = (e.bleedDps || 16) * dt;
+        if (bdmg > 0) {
+          e.hp -= bdmg;
+          if (e.hp <= 0 && !e.dead) {
+            this.damageEnemy(e, 1, 'dot', '#f43f5e', this.player.x, this.player.y, 0);
+            if (e.dead) continue;
+          }
+        }
+      }
       if (e.burnTimer > 0) {
         e.burnTimer -= dt;
         const bDmg = e.burnDps * Math.max(1, e.burnStacks * 0.5) * dt;
@@ -1104,7 +1161,8 @@ export class Game {
       }
 
       if (dist < e.radius + 14) this.hurtPlayer(e.dmg);
-      if (!e.boss && dist > 1600) this.enemies.splice(i, 1);
+      const despawnDist = Math.max(1600, (Math.max(this.width, this.height) * 0.72) / Math.max(0.55, this.zoom) + 420);
+      if (!e.boss && dist > despawnDist) this.enemies.splice(i, 1);
     }
   }
 
@@ -1138,9 +1196,11 @@ export class Game {
         quality: this.account.settings.quality || 'high',
         reducedFlash: !!this.account.settings.reducedFlash,
         intensity: this.account.settings.hitEffectIntensity ?? 1.0,
+        heroId: this.hero?.id || 'ichigo',
+        dist: distToPlayer,
       });
       const pan = Math.max(-0.8, Math.min(0.8, (e.x - this.player.x) / 520));
-      this.sfx.playWeaponHitSfx?.(weaponId, { crit: isCrit, heavy: isHeavyHit, boss: !!e.boss, dist: distToPlayer, pan });
+      this.sfx.playWeaponHitSfx?.(weaponId, { heroId: this.hero?.id || 'ichigo', crit: isCrit, heavy: isHeavyHit, boss: !!e.boss, dist: distToPlayer, pan });
       if ((isCrit && e.boss) || isHeavyHit) {
         const hs = (isCrit && e.boss ? 0.032 : 0.018) * (this.account.settings.hitstopIntensity ?? 1.0);
         if (hs > 0.005) this.hitstop = Math.max(this.hitstop, hs);
@@ -1348,17 +1408,24 @@ export class Game {
         || (hasNew && this.account.settings.autoStopOnNewWeapon !== false);
       if (!shouldStop) {
         const preset = this.account.settings.autoPreset || 'recommended';
+        const sigId = this.hero?.startWeapon;
+        const sigPassive = WEAPONS[sigId]?.passive;
         const prefMap = {
-          attack: ['reiatsu', 'critFocus', 'keenEdge', 'multiReishi'],
-          survival: ['resonance', 'reiatsuBarrier', 'shunpoMastery'],
+          bankai: [sigId, 'soulHarvest', sigPassive, 'reiatsu', 'area'].filter(Boolean),
+          attack: ['reiatsu', 'critFocus', 'multiReishi'],
+          survival: ['resonance', 'shunpoMastery'],
           speed: ['haste', 'shunpoMastery', 'multiReishi'],
-          area: ['area', 'soulResonance', 'multiReishi'],
-          ultimate: ['spiritCycle', 'reiatsu', 'soulHarvest'],
+          area: ['area', 'reiatsu', 'multiReishi'],
+          ultimate: ['soulHarvest', 'reiatsu'],
           recommended: [],
         };
         const prefs = prefMap[preset] || [];
-        const autoPick = choices.find(c => c.kind === 'evo')
-          || choices.find(c => prefs.includes(c.id))
+        const autoPick = (preset === 'bankai'
+          ? (choices.find(c => c.id === sigId && (c.kind === 'weaponUp' || c.kind === 'evo'))
+            || choices.find(c => c.kind === 'evo')
+            || choices.find(c => prefs.includes(c.id)))
+          : (choices.find(c => c.kind === 'evo')
+            || choices.find(c => prefs.includes(c.id))))
           || choices.find(c => c.kind === 'weaponUp')
           || choices.find(c => c.kind === 'passive')
           || choices[0];
@@ -1391,6 +1458,11 @@ export class Game {
     this.levelUpOpenCount++;
     this.sfx.levelUp();
     const choices = this.buildUpgradeChoices();
+    if (!choices || choices.length === 0) {
+      this.removePause('levelup');
+      this.ui.hideLevelUp();
+      return;
+    }
     this.ui.showLevelUp(this, choices, title, this.activeChoiceToken);
   }
 
@@ -1423,7 +1495,7 @@ export class Game {
         pool.push({
           id: `evo_${w.id}`, kind: 'evo', badge: '卍解 · 초월 진화',
           icon: def.evoIcon, title: def.evoName, desc: def.evoDesc,
-          syn: this.hasEvoSynergy(w) ? `시너지 보너스 활성 (${PASSIVES[def.passive].name})` : `Lv.5 달성! (${PASSIVES[def.passive].name} 보유 시 시너지 강화)`,
+          syn: this.hasEvoSynergy(w) ? `시너지 보너스 활성 (${(PASSIVES[def.passive]?.name || '영압 증폭')})` : `Lv.5 달성! (${(PASSIVES[def.passive]?.name || '영압 증폭')} 보유 시 시너지 강화)`,
           apply: () => this.evolveWeapon(w.id),
         });
       } else if (w.evo && canTranscend && (w.evoLv || 1) < 5) {
@@ -1441,7 +1513,7 @@ export class Game {
           id: w.id, kind: 'weaponUp', badge: `무기 Lv.${w.lv} → ${w.lv + 1}`,
           icon: def.icon, title: def.name,
           desc: `${def.desc} (피해 ${curSt.dmg} → ${nxtSt.dmg})`,
-          syn: `진화 시너지: ${PASSIVES[def.passive].name}`,
+          syn: `진화 시너지: ${(PASSIVES[def.passive]?.name || '영압 증폭')}`,
           apply: () => this.addWeapon(w.id),
         });
       }
@@ -1454,7 +1526,7 @@ export class Game {
         pool.push({
           id: def.id, kind: 'weaponNew', badge: '신규 전용 무기',
           icon: def.icon, title: def.name, desc: def.desc,
-          syn: `진화 시너지: ${PASSIVES[def.passive].name}`,
+          syn: `진화 시너지: ${(PASSIVES[def.passive]?.name || '영압 증폭')}`,
           banishable: true,
           apply: () => this.addWeapon(def.id),
         });
@@ -1754,7 +1826,10 @@ export class Game {
     drawShinigami(ctx, this.hero, this.player.x, this.player.y, this.player.facingX, this.player.walkPhase, this.isMoving, this.hasBankaiActive(), this.ultTimer > 0, this.player.invuln, this.player.swingPhase, {
       animState: this.player.animState || (this.isMoving ? 'run' : 'idle'),
       animTimer: this.player.animTimer || 0,
-      attackStyle: this.player.attackStyle || 'wide_cleave',
+      animClock: this.player.animClock || 0,
+      animFrame: this.player.animFrame || 0,
+      attackStyle: this.player.attackStyle || 'horizontalSlash',
+      attackContract: this.player.attackContract || null,
       dashTime: this.player.dashTime || 0,
     });
 

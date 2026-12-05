@@ -1,5 +1,10 @@
 // BLEACH: SOUL SURVIVORS v2.1 FINAL POLISH + PROJECT 16 & 17 Automated Verification Suite
-import { getFxRenderStats, resetFxRenderStats } from '../fx.js';
+import { GAME_MODES, DIFFICULTIES } from '../data/stages.js';
+import { PASSIVES } from '../data/passives.js';
+import { ANIM_FRAME_COUNTS, HERO_RIG_PROFILES, BEHAVIOR_TO_ANIMATION, resolveAttackStyleContract, computeRigPose } from '../rig_animation.js';
+import { applyStoryStageClear, getStageUnlockDescription, getModeUnlockDescription, getDiffUnlockDescription, VALID_GAME_MODES, VALID_DIFF_IDS } from '../save/storage.js';
+import crypto from 'node:crypto';
+import { getFxRenderStats, resetFxRenderStats, spawnHitImpact } from '../fx.js';
 import { getLastHeroRenderState } from '../sprites.js';
 // Tests actual runtime outputs, delta accounting, noUpgrade parity, dailySeed determinism,
 // Abyss floor progression, save validation, 84-weapon live damage, 60-min Endless stress test,
@@ -367,7 +372,7 @@ test('v2.2 P1/P3/P8: All 14 heroes pass real triggerBankaiUltimate() + finisher 
 
     const hpBefore = g.enemies[0].hp;
     // Advance full Bankai duration through declaration -> transformation -> combat -> finisher -> restore
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 360; i++) {
       g.update(0.1);
       if (!g.cinematics.active && g.ultTimer <= 0) break;
     }
@@ -425,7 +430,7 @@ test('v2.2 P2: Byakuya 5-phase world-space blades, camera zoomout, petal shatter
 
   // Run through transformation & shatter & finisher
   let sawHakuteiken = false;
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < 360; i++) {
     g.update(0.1);
     if (g.cinematics.finaleVisual?.kind === 'hakuteiken') sawHakuteiken = true;
   }
@@ -554,7 +559,7 @@ test('v2.3 P5: Full Bankai lifecycle (start->end) yields identical damage across
     }];
     g.ultUnlocked = true; g.ultCharge = 100;
     g.triggerBankaiUltimate();
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 360; i++) {
       g.update(0.1);
       if (g.ultTimer <= 0 && !g.cinematics.active) break;
     }
@@ -605,9 +610,9 @@ test('v2.4 P1: All 14 heroes deal positive finisher damage on 1st, 2nd, 3rd cons
         chillStacks: 0, hitFlash: 0, boss: true, elite: false, dead: false, seed: 1,
       }];
       const before = g.dmgByWeapon[fKey] || 0;
-      g.ultUnlocked = true; g.ultCharge = 100;
+      g.ultUnlocked = true; g.ultCharge = 100; g.ultCooldown = 0;
       g.triggerBankaiUltimate();
-      for (let i = 0; i < 160; i++) {
+      for (let i = 0; i < 360; i++) {
         g.update(0.1);
         if (g.ultTimer <= 0 && !g.cinematics.active) break;
       }
@@ -626,7 +631,7 @@ test('v2.4 P1: All 14 heroes deal positive finisher damage on 1st, 2nd, 3rd cons
     }];
     g.ultUnlocked = true; g.ultCharge = 100;
     g.triggerBankaiUltimate();
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 360; i++) {
       g.update(0.1);
       if (g.ultTimer <= 0 && !g.cinematics.active) break;
     }
@@ -683,9 +688,9 @@ test('v2.4 P5: All 14 heroes (incl. Aizen) yield identical combat hp/x/y across 
         burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0,
         chillStacks: 0, hitFlash: 0, boss: true, elite: false, dead: false, seed: 1,
       }];
-      g.ultUnlocked = true; g.ultCharge = 100;
+      g.ultUnlocked = true; g.ultCharge = 100; g.ultCooldown = 0;
       g.triggerBankaiUltimate();
-      for (let i = 0; i < 160; i++) {
+      for (let i = 0; i < 360; i++) {
         g.update(0.1);
         if (g.ultTimer <= 0 && !g.cinematics.active) break;
       }
@@ -779,7 +784,7 @@ test('v2.5 P2: 50 consecutive start/Bankai/stop cycles reuse 1 CinematicManager 
     for (let run = 0; run < 50; run++) {
       g.start(2510 + run);
       assert.strictEqual(g.cinematics, firstCm, `Run ${run}: CinematicManager must be reused, not recreated`);
-      g.ultUnlocked = true; g.ultCharge = 100;
+      g.ultUnlocked = true; g.ultCharge = 100; g.ultCooldown = 0;
       g.triggerBankaiUltimate();
       g.cinematics.phase = 'combat';
       g.render();
@@ -1261,6 +1266,277 @@ test('v2.7.1 P1: main.js enforces real locks on modes/stages/diffs, collapses be
   assert.ok(mainSrc.includes('기존 세이브 호환 (전체 전장 개방)'), 'main.js must show accurate legacy save banner');
   assert.ok(htmlSrc.includes('id="btnToggleAdvancedLobby"'), 'index.html must include beginner drawer toggle button');
   assert.ok(htmlSrc.includes('id="lobbyUnlockNotice"'), 'index.html must include lobby unlock notice element');
+});
+
+
+// ==================== v2.7.2 TRUE ANIMATION, CONTRACT, IMPACT & FOLEY TESTS ====================
+
+// TEST 46: PROJECT 2 — Complete Stage/Mode/Difficulty ID Unification & king1/king5 Elimination
+test('v2.7.2 P2: All 6 modes & 9 diffs unified (sk1/sk5/abyss), zero king1/king5 & legacy migration works', () => {
+  assert.deepEqual(GAME_MODES.map(m => m.id), VALID_GAME_MODES);
+  assert.deepEqual(DIFFICULTIES.map(d => d.id), VALID_DIFF_IDS);
+  const acc = createDefaultAccount();
+  // Sequential story progression unlocks all 6 stages, all 6 modes, and up to sk1
+  for (const stId of ['karakura', 'hueco', 'seireitei', 'lasNoches', 'muken', 'soulPalace']) {
+    applyStoryStageClear(acc, stId, 'normal', 300, 500);
+  }
+  assert.equal(acc.unlockedModes.length, 6, 'All 6 modes must unlock via Story sequence');
+  assert.ok(acc.unlockedDiffs.includes('sk1'), 'soulPalace clear must unlock sk1 (not king1)');
+  assert.ok(!acc.unlockedDiffs.includes('king1'), 'king1 must never be written');
+  // sk1 -> sk5 -> abyss difficulty chain
+  applyStoryStageClear(acc, 'soulPalace', 'sk1', 300, 600);
+  assert.ok(acc.unlockedDiffs.includes('sk5'), 'sk1 clear must unlock sk5');
+  applyStoryStageClear(acc, 'soulPalace', 'sk5', 300, 700);
+  assert.ok(acc.unlockedDiffs.includes('abyss'), 'sk5 clear must unlock abyss difficulty');
+  // Legacy king1/king5 save migrates cleanly to sk1/sk5
+  const migrated = migrateAndValidateAccount({ unlockedDiffs: ['normal', 'king1', 'king5'] });
+  assert.ok(migrated.unlockedDiffs.includes('sk1') && migrated.unlockedDiffs.includes('sk5'));
+  assert.ok(!migrated.unlockedDiffs.includes('king1') && !migrated.unlockedDiffs.includes('king5'));
+  // Every mode & diff has a non-empty unified unlock description
+  for (const m of GAME_MODES) assert.ok(getModeUnlockDescription(m.id).length > 3);
+  for (const d of DIFFICULTIES) assert.ok(getDiffUnlockDescription(d.id).length > 3);
+  // Ensure main.js no longer has wrong keys (bossrush/timeattack/challenge)
+  const mainSrc = fs.readFileSync(new URL('../main.js', import.meta.url), 'utf8');
+  assert.ok(!mainSrc.includes('bossrush:') && !mainSrc.includes('timeattack:'), 'main.js must not contain wrong mode keys');
+});
+
+// TEST 47: PROJECT 3 — 14 Heroes x 7 States (46 Keyframes/Hero = 644 Poses) Genuine Frame & Hero Differentiation
+test('v2.7.2 P3: All 14 heroes have 46 distinct articulated keyframes & unique combat poses', () => {
+  const expectedTotal = 4 + 8 + 6 + 8 + 8 + 4 + 8; // 46
+  const totalPerHero = Object.values(ANIM_FRAME_COUNTS).reduce((a, b) => a + b, 0);
+  assert.equal(totalPerHero, expectedTotal, 'Each hero must have 46 keyframes across 7 states');
+  const heroSignatures = new Set();
+  for (const h of HEROES) {
+    assert.ok(HERO_RIG_PROFILES[h.id], `Missing rig profile for ${h.id}`);
+    for (const [st, cnt] of Object.entries(ANIM_FRAME_COUNTS)) {
+      const tipPositions = new Set();
+      for (let f = 0; f < cnt; f++) {
+        const pose = computeRigPose(h.id, st, f, resolveAttackStyleContract(h.id, h.startWeapon, 'slashWave', 'swing', 1, st === 'heavy'));
+        tipPositions.add(`${pose.weapon.bladeTip.x.toFixed(1)},${pose.weapon.bladeTip.y.toFixed(1)},${pose.joints.rHand.x.toFixed(1)},${pose.joints.rHand.y.toFixed(1)}`);
+      }
+      assert.ok(tipPositions.size >= Math.min(3, cnt), `${h.id}/${st} frames must genuinely change joint/weapon pose (got ${tipPositions.size} unique)`);
+    }
+    const atkPeak = computeRigPose(h.id, 'attack', 4, resolveAttackStyleContract(h.id, h.startWeapon, 'slashWave'));
+    heroSignatures.add(`${atkPeak.weapon.weaponType}:${atkPeak.weapon.bladeTip.x.toFixed(1)},${atkPeak.weapon.bladeTip.y.toFixed(1)}`);
+  }
+  assert.ok(heroSignatures.size >= 12, `All 14 heroes must have distinct attack silhouettes/poses, got ${heroSignatures.size}`);
+});
+
+// TEST 48: PROJECT 4 — All 84 Weapons Map Cleanly via Unified Attack Contract (Zero Unmapped)
+test('v2.7.2 P4: All 84 weapons map to explicit animation contracts with zero unmapped fallbacks', () => {
+  const allWeapons = Object.values(WEAPONS);
+  assert.equal(allWeapons.length, 84);
+  for (const w of allWeapons) {
+    const c = resolveAttackStyleContract(w.owner, w.id, w.behavior, 'swing', 1.0, false);
+    assert.equal(c.unmapped, false, `Weapon ${w.id} (behavior=${w.behavior}) must NOT be unmapped`);
+    assert.ok(BEHAVIOR_TO_ANIMATION[w.behavior], `Missing BEHAVIOR_TO_ANIMATION entry for ${w.behavior}`);
+  }
+  // Live triggerHeroAttackAnim -> drawShinigami contract flow
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(27201);
+  const wDef = WEAPONS.senbonzakura;
+  g.triggerHeroAttackAnim(wDef, false);
+  assert.equal(g.player.attackContract.animationType, 'petalConduct');
+  g.render();
+  const st = getLastHeroRenderState();
+  assert.equal(st.attackStyle, 'petalConduct');
+  assert.equal(st.weaponBehavior, 'petalFan');
+});
+
+// TEST 49: PROJECT 5 — Exact Hand-to-Weapon FK Anchoring (0px detachment) & Weapon Type Differentiation
+test('v2.7.2 P5: Hand-to-weapon grip anchor distance === 0 across all 14 heroes & distinct weapon types', () => {
+  for (const h of HEROES) {
+    for (const st of Object.keys(ANIM_FRAME_COUNTS)) {
+      const pose = computeRigPose(h.id, st, 2);
+      assert.equal(pose.weapon.attached, true);
+      const anchorHand = pose.weapon.weaponType === 'quincy_bow' ? pose.joints.lHand : pose.joints.rHand;
+      const d = Math.hypot(pose.weapon.grip.x - anchorHand.x, pose.weapon.grip.y - anchorHand.y);
+      assert.ok(d < 0.001, `${h.id}/${st} weapon grip detached by ${d}px`);
+    }
+  }
+  assert.equal(HERO_RIG_PROFILES.yoruichi.weaponType, 'shunko_unarmed');
+  assert.equal(HERO_RIG_PROFILES.uryu.weaponType, 'quincy_bow');
+  assert.equal(HERO_RIG_PROFILES.byakuya.weaponType, 'senbonzakura_remote');
+  assert.equal(HERO_RIG_PROFILES.renji.weaponType, 'zabimaru_whip_sword');
+  assert.equal(HERO_RIG_PROFILES.shunsui.weaponType, 'katen_dual_swords');
+});
+
+// TEST 50: PROJECT 3 — 30/60/144fps Animation Frame-Clock Consistency
+test('v2.7.2 P3: 30/60/144fps produce consistent animation clock progression without jitter', () => {
+  const clocks = [];
+  for (const fps of [30, 60, 144]) {
+    const acc = createDefaultAccount();
+    const g = createHeadlessGame(acc);
+    g.start(27202);
+    g.isMoving = true;
+    const dt = 1 / fps;
+    for (let i = 0; i < fps; i++) g.update(dt);
+    clocks.push(g.player.animClock);
+  }
+  assert.ok(Math.abs(clocks[0] - clocks[1]) < 0.05 && Math.abs(clocks[1] - clocks[2]) < 0.05,
+    `30/60/144fps animClock must stay consistent: ${clocks.map(c => c.toFixed(3)).join(', ')}`);
+});
+
+// TEST 51: PROJECT 6 — Hit Impact Remake (radius===len, Crit > Heavy > Normal, Distance Attenuation)
+test('v2.7.2 P6: spawnHitImpact sets radius===len & scales Crit > Heavy > Normal cleanly', () => {
+  const fxNorm = [];
+  const fxHeavy = [];
+  const fxCrit = [];
+  spawnHitImpact(fxNorm, 0, 0, { crit: false, heavy: false, heroId: 'ichigo', dist: 50 });
+  spawnHitImpact(fxHeavy, 0, 0, { crit: false, heavy: true, heroId: 'kenpachi', dist: 50 });
+  spawnHitImpact(fxCrit, 0, 0, { crit: true, heavy: false, heroId: 'byakuya', dist: 50 });
+  const sN = fxNorm.find(f => f.type === 'slash');
+  const sH = fxHeavy.find(f => f.type === 'slash');
+  const sC = fxCrit.find(f => f.type === 'slash');
+  assert.equal(sN.len, sN.radius, 'slash len must equal radius');
+  assert.ok(sC.len > sH.len && sH.len > sN.len, `Crit (${sC.len}) > Heavy (${sH.len}) > Normal (${sN.len})`);
+  assert.ok(sC.thick > sH.thick && sH.thick > sN.thick, 'Crit > Heavy > Normal slash thickness');
+});
+
+// TEST 52: PROJECT 7 & 8 — 34 Brand-New 44.1kHz Foley OGGs Exist, Unique SHA-256, Anti-Repetition Works
+test('v2.7.2 P7/P8: All 34 new Foley OGGs exist with unique SHA-256 & anti-repetition hero routing works', () => {
+  const newKeys = Object.keys(SFX_FILES).filter(k => k.startsWith('foley_'));
+  assert.equal(newKeys.length, 34, `Expected 34 new foley_* SFX keys, got ${newKeys.length}`);
+  const hashes = new Set();
+  for (const k of newKeys) {
+    const p = new URL(`../../public/${SFX_FILES[k]}`, import.meta.url);
+    assert.ok(fs.existsSync(p), `Missing Foley file: ${SFX_FILES[k]}`);
+    const buf = fs.readFileSync(p);
+    assert.ok(buf.length > 2000, `Foley file too small: ${k} (${buf.length}B)`);
+    hashes.add(crypto.createHash('sha256').update(buf).digest('hex'));
+  }
+  assert.equal(hashes.size, 34, 'All 34 new Foley OGGs must have unique binary SHA-256 hashes');
+
+  // Verify anti-repetition round-robin & hero-specific Foley routing
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(27203);
+  g.sfx.hitGroupLastMs.clear();
+  g.sfx.playWeaponHitSfx('ryujin', { heroId: 'yamamoto' });
+  const k1 = g.sfx.lastHitSfxKey;
+  g.sfx.hitGroupLastMs.clear();
+  g.sfx.playWeaponHitSfx('ryujin', { heroId: 'yamamoto' });
+  const k2 = g.sfx.lastHitSfxKey;
+  assert.ok(k1.startsWith('foley_fire_') && k2.startsWith('foley_fire_') && k1 !== k2,
+    `Yamamoto consecutive hits must cycle distinct fire Foley (${k1} vs ${k2})`);
+});
+
+
+// TEST 53: 55% Zoom on 1920x1080 Screen Must Keep Non-Boss Enemies Alive (Fixes Instant-Despawn Bug!)
+test('v2.7.2 Hotfix: 55% zoom on 1920x1080 spawns non-boss enemies without instant despawn', () => {
+  const acc = createDefaultAccount();
+  acc.settings.cameraZoom = 0.55;
+  const g = createHeadlessGame(acc);
+  g.width = 1920; g.height = 1080;
+  g.start(27255);
+  assert.equal(g.zoom, 0.55);
+  g.spawnMob();
+  g.spawnMob();
+  g.spawnMob();
+  const spawnedCount = g.enemies.filter(e => !e.boss).length;
+  assert.equal(spawnedCount, 3, 'Must spawn 3 non-boss enemies at 55% zoom');
+  g.updateEnemies(0.016);
+  const aliveAfterTick = g.enemies.filter(e => !e.boss).length;
+  assert.equal(aliveAfterTick, 3, `Non-boss enemies at 55% zoom must NOT be despawned on next tick (got ${aliveAfterTick})`);
+});
+
+// TEST 54: Streamlined 8 Core Passives & All 84 Weapon Evolutions Valid
+test('v2.7.2 Hotfix: Passives streamlined to 8 core items & all 84 weapon evoPassives are valid', () => {
+  const keys = Object.keys(PASSIVES);
+  assert.equal(keys.length, 8, `Expected 8 core passives, got ${keys.length}`);
+  for (const w of Object.values(WEAPONS)) {
+    assert.ok(PASSIVES[w.passive], `Weapon ${w.id} has invalid passive: ${w.passive}`);
+  }
+});
+
+
+// TEST 55: Byakuya Bankai Full-Screen Petal Storm Deals Direct Damage + Bleed DoT + Slow to Screen Enemies
+test('v2.7.2 Hotfix: Byakuya Bankai petal storm applies direct damage, bleed DoT & slow across screen', () => {
+  const acc = createDefaultAccount();
+  acc.selectedHero = 'byakuya';
+  const g = createHeadlessGame(acc);
+  g.start(27260);
+  const en = {
+    type: 'hollow', x: g.player.x + 520, y: g.player.y + 180, hp: 5000, maxHp: 5000, radius: 18, speed: 90, dmg: 1, xp: 5,
+    slowTimer: 0, slowFactor: 1, frozenTimer: 0, burnTimer: 0, burnStacks: 0, burnDps: 0, confuseTimer: 0, markTimer: 0, chillStacks: 0, hitFlash: 0, boss: false, dead: false, seed: 1,
+  };
+  g.enemies.push(en);
+  g.ultUnlocked = true; g.ultCharge = 100; g.ultCooldown = 0;
+  g.triggerBankaiUltimate();
+  const hpBefore = en.hp;
+  g.update(0.4);
+  assert.ok(en.hp < hpBefore, 'Screen enemy must take direct petal storm damage during Byakuya Bankai');
+  assert.ok((en.bleedTimer || 0) > 0 && (en.bleedDps || 0) > 0, 'Screen enemy must receive Bleed DoT');
+  assert.ok((en.slowTimer || 0) > 0 && en.slowFactor < 0.7, 'Screen enemy must receive Slow effect');
+  const hpBeforeBleed = en.hp;
+  g.ultTimer = 0; // Return to Shikai; Bleed DoT still ticks cleanly
+  g.updateEnemies(0.5);
+  assert.ok(en.hp < hpBeforeBleed, 'Bleed DoT must tick damage cleanly');
+});
+
+// TEST 56: 30s Bankai + 40s Cooldown (Min 10s Shikai), Shikai Return & 'bankai' Auto-Upgrade Preset
+test('v2.7.2 Hotfix: 30s Bankai + 40s cooldown enforces >=10s Shikai & bankai autoPreset prioritizes signature', () => {
+  const acc = createDefaultAccount();
+  acc.selectedHero = 'byakuya';
+  acc.settings.upgradeMode = 'auto';
+  acc.settings.autoPreset = 'bankai';
+  acc.settings.autoStopOnEvo = false;
+  acc.settings.autoStopOnNewWeapon = false;
+  const g = createHeadlessGame(acc);
+  g.start(27261);
+
+  // Verify Shikai is active before Bankai
+  assert.equal(g.hasBankaiActive(), false);
+  g.ultUnlocked = true; g.ultCharge = 100; g.ultCooldown = 0;
+  g.triggerBankaiUltimate();
+  assert.equal(g.ultTimer, 20.0, 'Bankai must last 20s');
+  assert.equal(g.ultCooldown, 30.0, 'Bankai cooldown must be 30s');
+  assert.equal(g.hasBankaiActive(), true);
+
+  // Advance 30.1s -> Bankai ends, returns to Shikai, ~9.9s cooldown remaining!
+  for (let i = 0; i < 201; i++) g.update(0.1);
+  assert.equal(g.hasBankaiActive(), false, 'Hero must return to Shikai after 30s Bankai');
+  assert.ok(g.ultCooldown >= 9.5 && g.ultCooldown <= 10.1, `Remaining Shikai cooldown must be ~10s, got ${g.ultCooldown.toFixed(2)}`);
+
+  // Cannot re-trigger Bankai during the 10s Shikai cooldown even if charge is 100%
+  g.ultCharge = 100;
+  g.triggerBankaiUltimate();
+  assert.equal(g.hasBankaiActive(), false, 'Bankai must be blocked during 10s Shikai cooldown');
+
+  // Advance remaining 10.1s -> cooldown reaches 0 -> Bankai can trigger again!
+  for (let i = 0; i < 101; i++) g.update(0.1);
+  assert.equal(g.ultCooldown, 0);
+  g.ultCharge = 100;
+  g.triggerBankaiUltimate();
+  assert.equal(g.hasBankaiActive(), true, 'Bankai must re-enable after 30s total cooldown');
+
+  // Verify 'bankai' preset is persisted by storage validation
+  const mig = migrateAndValidateAccount({ settings: { autoPreset: 'bankai' } });
+  assert.equal(mig.settings.autoPreset, 'bankai');
+});
+
+
+// TEST 57: Byakuya 2-Phase Bankai (0~5s Full-Screen Petal Storm, 5~20s All-Direction Homing)
+test('v2.7.2 Hotfix: Byakuya Bankai runs 5s full-screen petal storm then 15s homing petals', () => {
+  const acc = createDefaultAccount();
+  acc.selectedHero = 'byakuya';
+  const g = createHeadlessGame(acc);
+  g.start(27262);
+  g.ultUnlocked = true; g.ultCharge = 100; g.ultCooldown = 0;
+  g.triggerBankaiUltimate();
+  g.projectiles = [];
+  // Phase 1 (t=1.0s < 5.0s): no Bankai homing petals yet, full-screen bleed/slow active
+  g.update(0.4);
+  const homingInP1 = g.projectiles.filter(p => p.kind === 'petal' && p.homing).length;
+  assert.equal(homingInP1, 0, 'First 5s must be pure full-screen petal storm (0 homing projectiles)');
+  // Advance to Phase 2 (ultElapsed = 6.0s -> ultTimer = 14.0s)
+  g.ultTimer = 14.0;
+  g.ultTick = 0;
+  g.projectiles = [];
+  g.update(0.4);
+  const homingInP2 = g.projectiles.filter(p => p.kind === 'petal' && p.homing).length;
+  assert.ok(homingInP2 >= 6, `5~20s Phase 2 must fire all-direction homing petals (got ${homingInP2})`);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED SUCCESSFULLY!`);

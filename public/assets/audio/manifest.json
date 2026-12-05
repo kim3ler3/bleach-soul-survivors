@@ -1,6 +1,6 @@
 {
   "packName": "BLEACH: SOUL SURVIVORS Built-in Studio Pack",
-  "version": "2.1.0",
+  "version": "2.7.2",
   "bgm": {
     "lobby": {
       "file": "assets/audio/bgm/lobby.ogg",
@@ -503,5 +503,7 @@
     "sfxFiles": 39,
     "voiceFiles": 132,
     "mappedVoiceEvents": 342
-  }
+  },
+  "sfxCount": 76,
+  "v272NewFoleyCount": 34
 }

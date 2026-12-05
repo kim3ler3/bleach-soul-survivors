@@ -12,15 +12,28 @@ export function spawnHitImpact(fxList, x, y, opts = {}) {
   const color = opts.color || '#38bdf8';
   const dirAng = typeof opts.angle === 'number' ? opts.angle : (Math.random() * Math.PI * 2);
 
-  // 1. Directional impact slash streak
+  // v2.7.2 PROJECT 6: Distance attenuation & radius/len/thick alignment
+  const dist = opts.dist ?? 0;
+  const distAtten = dist > 560 ? 0.45 : (dist > 340 ? 0.72 : 1.0);
+  const slashRadius = (isCrit ? 52 : isBoss ? 46 : isHeavy ? 44 : 30) * intensity * distAtten;
+  const slashThick = (isCrit ? 7.5 : isHeavy ? 6.2 : 4.2) * Math.min(1.4, intensity);
+
+  // 1. Directional impact slash streak (passes both radius & len so renderer always matches!)
   fxList.push({
     type: 'slash',
     x, y,
     angle: dirAng,
-    radius: (isCrit ? 48 : isHeavy ? 42 : 28) * intensity,
-    color: isCrit ? '#fef08a' : (reducedFlash ? color : '#ffffff'),
-    life: isCrit ? 0.16 : 0.12,
-    maxLife: isCrit ? 0.16 : 0.12,
+    radius: slashRadius,
+    len: slashRadius,
+    thick: slashThick,
+    intensity,
+    heroId: opts.heroId || null,
+    crit: isCrit,
+    heavy: isHeavy,
+    boss: isBoss,
+    color: isCrit ? '#fef08a' : (reducedFlash ? color : color),
+    life: isCrit ? 0.18 : isHeavy ? 0.15 : 0.12,
+    maxLife: isCrit ? 0.18 : isHeavy ? 0.15 : 0.12,
   });
 
   // 2. Core flash ring (scaled down under reducedFlash)
@@ -203,9 +216,9 @@ export function drawFx(ctx, fxList) {
     _fxRenderCounts[f.type] = (_fxRenderCounts[f.type] || 0) + 1;
     ctx.save();
     if (f.type === 'slash') {
-      // v2.7.1 Directional Crescent Slash Renderer (crisp melee/energy hit arc + bright core)
-      const len = f.len || 34;
-      const thick = Math.max(2, (f.thick || 5) * (1 - t * 0.55));
+      // v2.7.2 Directional Crescent Slash Renderer (reads f.len || f.radius, scales by crit/heavy/boss)
+      const len = f.len || f.radius || 34;
+      const thick = Math.max(2, (f.thick || (f.crit ? 7.5 : f.heavy ? 6 : 4.2)) * (1 - t * 0.52));
       const sweep = 0.85 + t * 0.35;
       ctx.translate(f.x, f.y);
       ctx.rotate(f.angle || 0);

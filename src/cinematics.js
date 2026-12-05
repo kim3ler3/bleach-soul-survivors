@@ -783,7 +783,7 @@ export class CinematicManager {
       colA: this.spec.accent,
       colB: this.spec.secondary,
       convergeAmt: (this.heroId === 'byakuya' && this.phase === 'finale') ? Math.min(1, this.phaseTime * 2.5) : 0,
-      alpha: this.phase === 'finale' ? Math.max(0.25, 1 - this.phaseTime) : 0.85,
+      alpha: this.phase === 'finale' ? Math.max(0.25, 1 - this.phaseTime) : ((this.heroId === 'byakuya' && game && ((game.ultMaxTimer || 20) - game.ultTimer) >= 5.0) ? 0.30 : 0.85),
     };
     const usedWebgl = showScreenParticles && (() => {
       if (this.webgl.supported) this.webgl.resize(w, h);

@@ -73,6 +73,41 @@ export const SFX_FILES = {
   ui_click:      'assets/audio/sfx/ui_click.ogg',
   ui_upgrade:    'assets/audio/sfx/ui_upgrade.ogg',
   player_hurt:   'assets/audio/sfx/player_hurt.ogg',
+  // v2.7.2 PROJECT 7: 34 brand-new 44.1kHz multi-layered DSP Foley OGGs
+  foley_slash_01: 'assets/audio/sfx/foley_slash_01.ogg',
+  foley_slash_02: 'assets/audio/sfx/foley_slash_02.ogg',
+  foley_slash_03: 'assets/audio/sfx/foley_slash_03.ogg',
+  foley_slash_04: 'assets/audio/sfx/foley_slash_04.ogg',
+  foley_slash_05: 'assets/audio/sfx/foley_slash_05.ogg',
+  foley_slash_06: 'assets/audio/sfx/foley_slash_06.ogg',
+  foley_metal_01: 'assets/audio/sfx/foley_metal_01.ogg',
+  foley_metal_02: 'assets/audio/sfx/foley_metal_02.ogg',
+  foley_metal_03: 'assets/audio/sfx/foley_metal_03.ogg',
+  foley_metal_04: 'assets/audio/sfx/foley_metal_04.ogg',
+  foley_metal_05: 'assets/audio/sfx/foley_metal_05.ogg',
+  foley_metal_06: 'assets/audio/sfx/foley_metal_06.ogg',
+  foley_heavy_01: 'assets/audio/sfx/foley_heavy_01.ogg',
+  foley_heavy_02: 'assets/audio/sfx/foley_heavy_02.ogg',
+  foley_heavy_03: 'assets/audio/sfx/foley_heavy_03.ogg',
+  foley_heavy_04: 'assets/audio/sfx/foley_heavy_04.ogg',
+  foley_parry_01: 'assets/audio/sfx/foley_parry_01.ogg',
+  foley_parry_02: 'assets/audio/sfx/foley_parry_02.ogg',
+  foley_parry_03: 'assets/audio/sfx/foley_parry_03.ogg',
+  foley_parry_04: 'assets/audio/sfx/foley_parry_04.ogg',
+  foley_energy_01: 'assets/audio/sfx/foley_energy_01.ogg',
+  foley_energy_02: 'assets/audio/sfx/foley_energy_02.ogg',
+  foley_energy_03: 'assets/audio/sfx/foley_energy_03.ogg',
+  foley_energy_04: 'assets/audio/sfx/foley_energy_04.ogg',
+  foley_energy_05: 'assets/audio/sfx/foley_energy_05.ogg',
+  foley_ice_01: 'assets/audio/sfx/foley_ice_01.ogg',
+  foley_ice_02: 'assets/audio/sfx/foley_ice_02.ogg',
+  foley_ice_03: 'assets/audio/sfx/foley_ice_03.ogg',
+  foley_fire_01: 'assets/audio/sfx/foley_fire_01.ogg',
+  foley_fire_02: 'assets/audio/sfx/foley_fire_02.ogg',
+  foley_fire_03: 'assets/audio/sfx/foley_fire_03.ogg',
+  foley_lightning_01: 'assets/audio/sfx/foley_lightning_01.ogg',
+  foley_lightning_02: 'assets/audio/sfx/foley_lightning_02.ogg',
+  foley_lightning_03: 'assets/audio/sfx/foley_lightning_03.ogg',
 };
 
 const VOICE_EVENT_TO_SLOT = {
@@ -645,42 +680,59 @@ export class SoundEngine {
 
 
   // PROJECT 9: Real Hit-Confirmation SFX Router (separated from fire stage, ignores DoT, throttles 50-mob hits!)
+  _pickFoleyPool(group, pool) {
+    if (!this._foleyCursor) this._foleyCursor = new Map();
+    const idx = (this._foleyCursor.get(group) || 0) % pool.length;
+    this._foleyCursor.set(group, idx + 1);
+    return pool[idx];
+  }
+
   playWeaponHitSfx(weaponId, opts = {}) {
     if (!this.enabled || this.sfxVol <= 0.01) return false;
     const wid = String(weaponId || '');
+    const heroId = opts.heroId || '';
     // NEVER play sword-clash hit SFX on DoT / burn / poison ticks!
     if (wid === 'burn' || wid === 'status' || wid === 'poison' || wid === 'dot') return false;
 
     const isCrit = !!opts.crit;
     const isBoss = !!opts.boss;
     const isHeavy = !!opts.heavy;
+    const isParry = !!opts.parry;
 
-    // Determine weapon hit archetype group & audio texture
-    let group = 'sword';
-    let key = 'metal_clash_1';
-    if (isCrit) {
-      group = 'crit';
-      key = 'crit_impact';
-    } else if (wid.includes('fire') || wid.includes('yama') || wid.includes('jokaku') || wid.includes('taimatsu') || wid.includes('enetsu') || wid.includes('itto')) {
-      group = 'fire'; key = 'fire_burst_1';
-    } else if (wid.includes('ice') || wid.includes('hyorin') || wid.includes('toshiro') || wid.includes('rukia') || wid.includes('some') || wid.includes('tsugi')) {
-      group = 'ice'; key = 'ice_shatter';
-    } else if (wid.includes('shunko') || wid.includes('raijin') || wid.includes('thunder') || wid.includes('yoruichi')) {
-      group = 'lightning'; key = 'lightning_arc';
-    } else if (wid.includes('byakuya') || wid.includes('senbon') || wid.includes('sakura') || wid.includes('gokei')) {
-      group = 'petal'; key = 'sakura_swirl';
-    } else if (wid.includes('uryu') || wid.includes('heilig') || wid.includes('licht') || wid.includes('seele')) {
-      group = 'bow'; key = 'quincy_arrow';
-    } else if (wid.includes('aizen') || wid.includes('kurohitsugi') || wid.includes('urahara') || wid.includes('shibari') || wid.includes('kido')) {
-      group = 'kido'; key = 'kido_cast';
-    } else if (wid.includes('kenpachi') || wid.includes('nozarashi') || wid.includes('kendo') || wid.includes('getsuga') || isHeavy) {
-      group = 'heavy'; key = (Math.random() < 0.5) ? 'heavy_hit_1' : 'heavy_hit_2';
-    } else if (wid.includes('pantera') || wid.includes('grimmjow') || wid.includes('claw')) {
-      group = 'claw'; key = 'sword_slash_2';
-    } else if (wid.includes('zabimaru') || wid.includes('renji')) {
-      group = 'whip'; key = 'metal_clash_2';
+    // v2.7.2 PROJECT 7/8: Anti-repetition layered 44.1kHz Foley pools matched to hero & weapon!
+    const POOLS = {
+      slash:     ['foley_slash_01', 'foley_slash_02', 'foley_slash_03', 'foley_slash_04', 'foley_slash_05', 'foley_slash_06'],
+      metal:     ['foley_metal_01', 'foley_metal_02', 'foley_metal_03', 'foley_metal_04', 'foley_metal_05', 'foley_metal_06'],
+      heavy:     ['foley_heavy_01', 'foley_heavy_02', 'foley_heavy_03', 'foley_heavy_04'],
+      parry:     ['foley_parry_01', 'foley_parry_02', 'foley_parry_03', 'foley_parry_04'],
+      energy:    ['foley_energy_01', 'foley_energy_02', 'foley_energy_03', 'foley_energy_04', 'foley_energy_05'],
+      ice:       ['foley_ice_01', 'foley_ice_02', 'foley_ice_03'],
+      fire:      ['foley_fire_01', 'foley_fire_02', 'foley_fire_03'],
+      lightning: ['foley_lightning_01', 'foley_lightning_02', 'foley_lightning_03'],
+    };
+
+    let group = 'metal';
+    let key = '';
+    if (isParry) {
+      group = 'parry'; key = this._pickFoleyPool('parry', POOLS.parry);
+    } else if (isCrit) {
+      group = 'crit'; key = this._pickFoleyPool('crit', ['crit_impact', 'foley_parry_02', 'foley_energy_04']);
+    } else if (heroId === 'yamamoto' || wid.includes('fire') || wid.includes('yama') || wid.includes('jokaku') || wid.includes('taimatsu') || wid.includes('enetsu') || wid.includes('itto')) {
+      group = 'fire'; key = this._pickFoleyPool('fire', POOLS.fire);
+    } else if (heroId === 'toshiro' || heroId === 'rukia' || wid.includes('ice') || wid.includes('hyorin') || wid.includes('toshiro') || wid.includes('rukia') || wid.includes('some') || wid.includes('tsugi')) {
+      group = 'ice'; key = this._pickFoleyPool('ice', POOLS.ice);
+    } else if (heroId === 'yoruichi' || wid.includes('shunko') || wid.includes('raijin') || wid.includes('thunder') || wid.includes('yoruichi')) {
+      group = 'lightning'; key = this._pickFoleyPool('lightning', POOLS.lightning);
+    } else if (heroId === 'byakuya' || wid.includes('byakuya') || wid.includes('senbon') || wid.includes('sakura') || wid.includes('gokei')) {
+      group = 'petal'; key = this._pickFoleyPool('petal', ['foley_metal_03', 'foley_parry_01', 'foley_metal_05', 'sakura_swirl']);
+    } else if (heroId === 'uryu' || heroId === 'ulquiorra' || heroId === 'aizen' || heroId === 'urahara' || wid.includes('uryu') || wid.includes('heilig') || wid.includes('cero') || wid.includes('kido')) {
+      group = 'energy'; key = this._pickFoleyPool('energy', POOLS.energy);
+    } else if (heroId === 'kenpachi' || wid.includes('kenpachi') || wid.includes('nozarashi') || wid.includes('kendo') || wid.includes('getsuga') || isHeavy) {
+      group = 'heavy'; key = this._pickFoleyPool('heavy', POOLS.heavy);
+    } else if (heroId === 'grimmjow' || wid.includes('pantera') || wid.includes('claw')) {
+      group = 'slash'; key = this._pickFoleyPool('slash', POOLS.slash);
     } else {
-      group = 'sword'; key = (Math.random() < 0.5) ? 'metal_clash_1' : 'metal_clash_2';
+      group = 'metal'; key = this._pickFoleyPool('metal', POOLS.metal);
     }
 
     // Per-group cooldown throttle (prevents audio clipping when hitting 50 enemies at once; boss/crit get tighter window!)
@@ -691,13 +743,18 @@ export class SoundEngine {
     this.hitGroupLastMs.set(group, nowMs);
     this.lastHitSfxKey = key;
 
-    const vol = (isCrit ? 0.72 : isBoss ? 0.68 : isHeavy ? 0.62 : 0.44);
+    const vol = (isCrit ? 0.76 : isBoss ? 0.72 : isHeavy ? 0.66 : 0.48);
     this.playSfx(key, { vol, dist: opts.dist || 0, pan: opts.pan || 0, maxPoly: isCrit || isBoss ? 3 : 2 });
     return true;
   }
 
+  parry(opts) {
+    const k = this._pickFoleyPool('parry', ['foley_parry_01', 'foley_parry_02', 'foley_parry_03', 'foley_parry_04']);
+    this.playSfx(k, { vol: 0.72, ...opts });
+  }
+
   // Backward-compatible convenience methods (zero oscillators!)
-  slash(opts)  { this.playSfx('sword_slash_1', { vol: 0.58, ...opts }); }
+  slash(opts)  { const k = this._pickFoleyPool('swing', ['foley_slash_01', 'foley_slash_02', 'foley_slash_03', 'foley_slash_04', 'foley_slash_05', 'foley_slash_06']); this.playSfx(k, { vol: 0.56, ...opts }); }
   sakura(opts) { this.playSfx('sakura_swirl', { vol: 0.55, ...opts }); }
   ice(opts)    { this.playSfx('ice_form', { vol: 0.62, ...opts }); }
   boom(opts)   { this.playSfx('energy_explosion_1', { vol: 0.78, ...opts }); }

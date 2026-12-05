@@ -21,7 +21,7 @@ import { WEAPONS } from './data/weapons.js';
 import { PASSIVES } from './data/passives.js';
 import { STAGES, BOSSES, DIFFICULTIES, GAME_MODES, PERM_DEFS, TRANSCEND_PERM_DEFS, LIMIT_BREAK_TIERS, AWAKENING_DEFS } from './data/stages.js';
 import { ACHIEVEMENTS } from './data/achievements.js';
-import { loadAccount, saveAccount, STAGE_ORDER, createDefaultAccount, exportAccountJson, importAccountJson } from './save/storage.js';
+import { loadAccount, saveAccount, STAGE_ORDER, getStageUnlockDescription, getModeUnlockDescription, getDiffUnlockDescription, createDefaultAccount, exportAccountJson, importAccountJson } from './save/storage.js';
 import { SoundEngine } from './audio.js';
 import { Game } from './game.js';
 
@@ -124,6 +124,7 @@ let activeGrowthTab = 'enhance';
 let activeCodexTab = 'weapons';
 let resetConfirmStep = 0;
 let advancedDockExpanded = false;
+let showAllHeroesBeginner = false;
 
 function persist() {
   const res = saveAccount(account);
@@ -222,9 +223,12 @@ function renderLobby() {
     factionFilters.appendChild(b);
   });
 
-  // Hero Roster Grid (14 characters)
+  // Hero Roster Grid (v2.7.2 PROJECT 1: New accounts see 4 starter heroes first + '전체 캐릭터 보기' toggle)
   heroGrid.innerHTML = '';
-  const visibleHeroes = activeFaction === '전체' ? HEROES : HEROES.filter(h => h.faction === activeFaction);
+  const baseRoster = (isBeginner && !showAllHeroesBeginner)
+    ? HEROES.filter(h => account.unlockedHeroes.includes(h.id))
+    : HEROES;
+  const visibleHeroes = activeFaction === '전체' ? baseRoster : baseRoster.filter(h => h.faction === activeFaction);
   visibleHeroes.forEach((h) => {
     const unlocked = account.unlockedHeroes.includes(h.id);
     const stars = account.stars[h.id] || 0;
@@ -246,6 +250,17 @@ function renderLobby() {
     });
     heroGrid.appendChild(tile);
   });
+  if (isBeginner) {
+    const toggleBtn = document.createElement('button');
+    toggleBtn.id = 'btnToggleAllHeroes';
+    toggleBtn.className = 'btn btn-sm hero-roster-toggle';
+    toggleBtn.textContent = showAllHeroesBeginner ? '기본 해금 캐릭터만 보기 (4명) ▴' : `전체 캐릭터 보기 (${HEROES.length}명) ▾`;
+    toggleBtn.addEventListener('click', () => {
+      showAllHeroesBeginner = !showAllHeroesBeginner;
+      renderLobby();
+    });
+    heroGrid.appendChild(toggleBtn);
+  }
 
   // Hero Detail Panel
   const selHero = HEROES.find(h => h.id === account.selectedHero) || HEROES[0];
@@ -308,20 +323,11 @@ function renderLobby() {
     unlockNoticeEl.textContent = msg;
     unlockNoticeEl.classList.remove('hidden');
   };
-  const MODE_UNLOCK_TEXT = {
-    story: '기본 개방',
-    endless: '카라쿠라 마을 스토리 클리어 시 해금',
-    bossrush: '정령정 스토리 클리어 시 해금',
-    timeattack: '웨코문드 스토리 클리어 시 해금',
-    abyss: '라스 노체스 스토리 클리어 시 해금',
-    challenge: '영왕궁 스토리 클리어 시 해금',
-  };
-
-  // Modes (v2.7.1: Real 🔒 locks + explicit unlock condition notice, zero silent fallback)
+  // Modes (v2.7.2 PROJECT 2: Single source of truth via storage.js getModeUnlockDescription)
   modeRow.innerHTML = '';
   GAME_MODES.forEach((m) => {
     const unlocked = unlockedModes.includes(m.id);
-    const reqText = MODE_UNLOCK_TEXT[m.id] || '이전 스토리 클리어 시 해금';
+    const reqText = getModeUnlockDescription(m.id);
     const b = document.createElement('button');
     b.className = 'mode-pill' + (account.gameMode === m.id ? ' selected' : '') + (!unlocked ? ' locked-item' : '');
     b.textContent = unlocked ? m.name : `🔒 ${m.name}`;
@@ -347,7 +353,7 @@ function renderLobby() {
     const cleared = clearedStages.includes(st.id);
     const orderIdx = STAGE_ORDER.indexOf(st.id);
     const prevStage = orderIdx > 0 ? STAGES.find(s => s.id === STAGE_ORDER[orderIdx - 1]) : null;
-    const reqText = prevStage ? `${prevStage.name} 스토리 클리어 시 해금` : '기본 개방';
+    const reqText = getStageUnlockDescription(st.id);
     const b = document.createElement('button');
     b.className = 'stage-btn' + (account.selectedStage === st.id ? ' selected' : '') + (!unlocked ? ' locked-item' : '');
     b.setAttribute('aria-disabled', unlocked ? 'false' : 'true');
@@ -372,8 +378,7 @@ function renderLobby() {
   diffRow.innerHTML = '';
   DIFFICULTIES.forEach((d) => {
     const unlocked = account.unlockedDiffs.includes(d.id);
-    const prevDiff = d.req ? DIFFICULTIES.find(x => x.id === d.req) : null;
-    const reqText = prevDiff ? `${prevDiff.name} 난이도 클리어 시 해금` : '기본 개방';
+    const reqText = getDiffUnlockDescription(d.id);
     const b = document.createElement('button');
     b.className = 'diff-btn' + (account.selectedDiff === d.id ? ' selected' : '') + (!unlocked ? ' locked-item' : '');
     b.setAttribute('aria-disabled', unlocked ? 'false' : 'true');
@@ -543,6 +548,7 @@ function renderSettings() {
       <span>자동 성장 우선순위 프리셋</span>
       <select id="setAutoPreset" class="btn">
         <option value="recommended" ${s.autoPreset === 'recommended' ? 'selected' : ''}>추천 빌드</option>
+        <option value="bankai" ${s.autoPreset === 'bankai' ? 'selected' : ''}>만해 우선 (시그니처·만해충전)</option>
         <option value="attack" ${s.autoPreset === 'attack' ? 'selected' : ''}>공격 우선</option>
         <option value="survival" ${s.autoPreset === 'survival' ? 'selected' : ''}>생존 우선</option>
         <option value="speed" ${s.autoPreset === 'speed' ? 'selected' : ''}>공속 우선</option>
@@ -792,10 +798,13 @@ const ui = {
       bankaiBtnText.textContent = sig ? `Lv.${sig.lv}/5` : 'Lv.5';
     } else if (g.ultTimer > 0) {
       bankaiBtn.className = 'bankai-btn active';
-      bankaiBtnText.textContent = g.ultTimer.toFixed(1) + 's';
+      bankaiBtnText.textContent = '만해 ' + g.ultTimer.toFixed(1) + 's';
+    } else if (g.ultCooldown > 0) {
+      bankaiBtn.className = 'bankai-btn locked';
+      bankaiBtnText.textContent = '시해 ' + Math.ceil(g.ultCooldown) + 's';
     } else if (g.ultCharge >= 100) {
       bankaiBtn.className = 'bankai-btn';
-      bankaiBtnText.textContent = 'R 해방!';
+      bankaiBtnText.textContent = 'R 만해!';
     } else {
       bankaiBtn.className = 'bankai-btn locked';
       bankaiBtnText.textContent = Math.floor(g.ultCharge) + '%';

@@ -13,3 +13,8 @@
 
 ## 3. Character & Boss Voices (132 OGG clips mapped to 342 events — `voices/`)
 - **Source**: Gemini Text-to-Speech(`ja-JP`) 기반 독자 비복제 일본어 전투 대사(14캐릭터 × 9종 = 126클립 + 보스 6클립). 특정 성우의 목소리를 복제하지 않습니다.
+
+## v2.7.2 Original 44.1kHz Stereo DSP Foley Pack (34 Files)
+- **Files**: `foley_slash_01..06.ogg`, `foley_metal_01..06.ogg`, `foley_heavy_01..04.ogg`, `foley_parry_01..04.ogg`, `foley_energy_01..05.ogg`, `foley_ice_01..03.ogg`, `foley_fire_01..03.ogg`, `foley_lightning_01..03.ogg`
+- **Source**: 100% original procedural physical-modeling DSP synthesis (NumPy/SciPy modal resonators, filtered transients, sub-bass punch, Schroeder reverb, libvorbis 44.1kHz stereo). Zero copyrighted anime audio or renamed copies.
+- **License**: Original project assets (CC0 / MIT compatible).

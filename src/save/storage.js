@@ -18,18 +18,57 @@ export const PERM_MAX_MAP = {
 };
 
 export const VALID_UPGRADE_MODES = ['instant', 'queued', 'auto'];
-export const VALID_AUTO_PRESETS = ['recommended', 'attack', 'survival', 'speed', 'area', 'ultimate'];
+export const VALID_AUTO_PRESETS = ['recommended', 'bankai', 'attack', 'survival', 'speed', 'area', 'ultimate'];
 export const VALID_QUALITIES = ['low', 'med', 'high', 'ultra', 'auto'];
 export const VALID_GAME_MODES = ['story', 'endless', 'bossRush', 'dailySeed', 'noUpgrade', 'abyss'];
+export const VALID_DIFF_IDS = ['normal', 'captain', 'extreme', 'trans1', 'trans3', 'trans5', 'sk1', 'sk5', 'abyss'];
 export const STAGE_ORDER = ['karakura', 'hueco', 'seireitei', 'lasNoches', 'muken', 'soulPalace'];
+export const STAGE_DISPLAY_NAMES = {
+  karakura: '카라쿠라 마을',
+  hueco: '웨코문드',
+  seireitei: '소울 소사이어티',
+  lasNoches: '라스 노체스',
+  muken: '무간',
+  soulPalace: '영왕궁',
+};
 export const STAGE_UNLOCK_RULES = {
   karakura:   { nextStage: 'hueco',      unlockMode: 'endless',   unlockDiff: 'captain' },
   hueco:      { nextStage: 'seireitei',  unlockMode: 'bossRush',  unlockDiff: 'extreme' },
   seireitei:  { nextStage: 'lasNoches',  unlockMode: 'dailySeed', unlockDiff: 'trans1' },
   lasNoches:  { nextStage: 'muken',      unlockMode: 'noUpgrade', unlockDiff: 'trans3' },
   muken:      { nextStage: 'soulPalace', unlockMode: null,        unlockDiff: 'trans5' },
-  soulPalace: { nextStage: null,         unlockMode: 'abyss',     unlockDiff: 'king1' },
+  soulPalace: { nextStage: null,         unlockMode: 'abyss',     unlockDiff: 'sk1' },
 };
+
+// Single source of truth for unlock descriptions (v2.7.2 PROJECT 2)
+export function getStageUnlockDescription(stageId) {
+  const idx = STAGE_ORDER.indexOf(stageId);
+  if (idx <= 0) return '기본 개방';
+  const prevId = STAGE_ORDER[idx - 1];
+  return `${STAGE_DISPLAY_NAMES[prevId] || prevId} 스토리 클리어 시 해금`;
+}
+
+export function getModeUnlockDescription(modeId) {
+  if (modeId === 'story') return '기본 개방';
+  for (const [stageId, rule] of Object.entries(STAGE_UNLOCK_RULES)) {
+    if (rule.unlockMode === modeId) {
+      return `${STAGE_DISPLAY_NAMES[stageId] || stageId} 스토리 클리어 시 해금`;
+    }
+  }
+  return '스토리 진행 시 해금';
+}
+
+export function getDiffUnlockDescription(diffId) {
+  if (diffId === 'normal') return '기본 개방';
+  if (diffId === 'sk5') return '영왕의 시련 I(sk1) 난이도 클리어 시 해금';
+  if (diffId === 'abyss') return '영왕의 시련 V(sk5) 난이도 클리어 시 해금';
+  for (const [stageId, rule] of Object.entries(STAGE_UNLOCK_RULES)) {
+    if (rule.unlockDiff === diffId) {
+      return `${STAGE_DISPLAY_NAMES[stageId] || stageId} 스토리 클리어 시 해금`;
+    }
+  }
+  return '이전 난이도 클리어 시 해금';
+}
 
 export function createDefaultAccount() {
   const stars = {};
@@ -276,7 +315,10 @@ export function migrateAndValidateAccount(rawObj) {
   }
 
   if (Array.isArray(rawObj.unlockedDiffs) && rawObj.unlockedDiffs.length > 0) {
-    base.unlockedDiffs = [...new Set(['normal', ...rawObj.unlockedDiffs])];
+    const mapped = rawObj.unlockedDiffs
+      .map(d => d === 'king1' ? 'sk1' : (d === 'king5' ? 'sk5' : d))
+      .filter(d => VALID_DIFF_IDS.includes(d));
+    base.unlockedDiffs = [...new Set(['normal', ...mapped])];
   } else if (base.legacyAccess) {
     base.unlockedDiffs = ['normal', 'captain', 'extreme'];
   }
@@ -415,9 +457,12 @@ export function applyStoryStageClear(account, stageId, diffId, elapsed, kills) {
       unlocked.diff = rule.unlockDiff;
     }
   }
-  if (diffId === 'king1' && !account.unlockedDiffs.includes('king5')) {
-    account.unlockedDiffs.push('king5');
-    unlocked.diff = 'king5';
+  if (diffId === 'sk1' && !account.unlockedDiffs.includes('sk5')) {
+    account.unlockedDiffs.push('sk5');
+    unlocked.diff = 'sk5';
+  } else if (diffId === 'sk5' && !account.unlockedDiffs.includes('abyss')) {
+    account.unlockedDiffs.push('abyss');
+    unlocked.diff = 'abyss';
   }
   return unlocked;
 }

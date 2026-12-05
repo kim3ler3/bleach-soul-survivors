@@ -1,3 +1,4 @@
+import { computeRigPose, drawArticulatedWeaponOverlay, resolveAttackStyleContract } from './rig_animation.js';
 export const HERO_ATTACK_STYLES = {
   ichigo:    { kind: 'crossSlash', color: '#ef4444' },
   byakuya:   { kind: 'petalConduct', color: '#f472b6' },
@@ -290,57 +291,33 @@ export function drawShinigami(
     }
   }
 
-  // Distinct per-hero attack-style visual choreography overlay (v2.7.1)
-  if (animState === 'attack' || animState === 'heavy') {
-    const heavy = animState === 'heavy';
-    ctx.save();
-    ctx.globalAlpha = heavy ? 0.85 : 0.62;
-    ctx.strokeStyle = hero.color;
-    ctx.lineWidth = heavy ? 4.2 : 2.6;
-    ctx.lineCap = 'round';
-    if (attackStyle === 'wide_cleave' || attackStyle === 'brutal_cleave' || attackStyle === 'flame_slam') {
-      ctx.beginPath();
-      ctx.arc(10, -8, heavy ? 34 : 26, -1.15, 0.95);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(12, -8, heavy ? 30 : 23, -0.95, 0.75);
-      ctx.stroke();
-    } else if (attackStyle === 'ice_thrust' || attackStyle === 'cera_lance' || attackStyle === 'arrow_draw' || attackStyle === 'holy_beam') {
-      ctx.beginPath();
-      ctx.moveTo(8, -10);
-      ctx.lineTo(heavy ? 48 : 36, -10);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(heavy ? 48 : 36, -10, heavy ? 5 : 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (attackStyle === 'petal_wave' || attackStyle === 'fan_burst' || attackStyle === 'ill_snap') {
-      for (let k = -1; k <= 1; k++) {
-        ctx.beginPath();
-        ctx.arc(18 + k * 6, -10 + k * 10, heavy ? 7 : 4.5, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    } else {
-      // twin_spin, claw_rush, shunko_kick, thunder_surge
-      ctx.beginPath();
-      ctx.moveTo(4, -22); ctx.lineTo(32, -2);
-      ctx.moveTo(4, 2); ctx.lineTo(32, -18);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
+  // v2.7.2 PROJECT 3/4/5: Articulated 2D Skeletal Rig & Hand-Anchored Weapon Rendering
+  const normState = animState === 'ultimate' ? 'awakening' : animState;
+  const contract = animOpts?.attackContract || resolveAttackStyleContract(hero.id, hero.startWeapon, 'slashWave', 'swing', 1.0, normState === 'heavy');
+  const frameIdx = typeof animOpts?.animFrame === 'number' ? animOpts.animFrame : Math.floor(walkPhase * 1.5);
+  const rigPose = computeRigPose(hero.id, normState, frameIdx, contract);
+  drawArticulatedWeaponOverlay(ctx, rigPose, contract, isBankai, ultActive);
 
   _lastHeroRenderState = {
     heroId: hero.id,
-    animState,
-    attackStyle,
+    animState: normState,
+    frameIdx: rigPose.frameIdx,
+    totalFrames: rigPose.totalFrames,
+    attackStyle: contract.animationType,
+    signatureStyle: contract.signatureStyle,
+    weaponBehavior: contract.weaponBehavior,
+    weaponType: rigPose.weapon.weaponType,
+    weaponAttached: rigPose.weapon.attached,
+    gripDist: Math.hypot(
+      rigPose.weapon.grip.x - (rigPose.weapon.weaponType === 'quincy_bow' ? rigPose.joints.lHand.x : rigPose.joints.rHand.x),
+      rigPose.weapon.grip.y - (rigPose.weapon.weaponType === 'quincy_bow' ? rigPose.joints.lHand.y : rigPose.joints.rHand.y)
+    ),
+    bladeTip: { ...rigPose.weapon.bladeTip },
     spriteKey,
     drawH,
-    tilt,
-    lungeX,
-    hasStyleOverlay,
+    tilt: rigPose.torsoTilt,
+    lungeX: rigPose.lungeX,
+    hasStyleOverlay: true,
   };
 
   ctx.restore();

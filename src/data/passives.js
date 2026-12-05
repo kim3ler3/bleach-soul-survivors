@@ -1,13 +1,14 @@
 export const MAX_PASSIVES = 5;
 
+// v2.7.2 Streamlined Core Passives (12 -> 8): merged overlapping stats cleanly while preserving all 84 evolutions
 export const PASSIVES = {
   reiatsu: {
     id: 'reiatsu',
     name: '영압 증폭',
     icon: '🔥',
     maxLv: 5,
-    desc: '모든 무기 공격력 +14% (레벨당)',
-    statLine: (lv) => `공격력 +${lv * 14}%`,
+    desc: '모든 무기 공격력 +14%, 상태이상 지속·피해 +16% (레벨당)',
+    statLine: (lv) => `공격력 +${lv * 14}% · 상태이상 +${lv * 16}%`,
   },
   haste: {
     id: 'haste',
@@ -36,34 +37,26 @@ export const PASSIVES = {
   resonance: {
     id: 'resonance',
     name: '참백도 공명',
-    icon: '❤️',
+    icon: '🛡️',
     maxLv: 5,
-    desc: '최대 체력 +24, 초당 체력 회복 +0.9 (레벨당)',
-    statLine: (lv) => `HP +${lv * 24} · 재생 +${(lv * 0.9).toFixed(1)}/s`,
+    desc: '최대 체력 +24, 재생 +0.9/s, 피해감소 +6% 및 영압 보호막 (레벨당)',
+    statLine: (lv) => `HP +${lv * 24} · 피감 +${lv * 6}% · 보호막 ${lv * 12}`,
   },
   soulHarvest: {
     id: 'soulHarvest',
     name: '영혼 흡수',
     icon: '🌀',
     maxLv: 5,
-    desc: '경험치 획득 +15%, 영혼석 자석 범위 +25% (레벨당)',
-    statLine: (lv) => `XP +${lv * 15}% · 자석 +${lv * 25}%`,
+    desc: '경험치 +15%, 자석 범위 +25%, 필살기(R) 충전 +16% (레벨당)',
+    statLine: (lv) => `XP +${lv * 15}% · 자석 +${lv * 25}% · 만해충전 +${lv * 16}%`,
   },
   critFocus: {
     id: 'critFocus',
     name: '영압 집중',
     icon: '🎯',
     maxLv: 5,
-    desc: '치명타 확률 +7% (레벨당)',
-    statLine: (lv) => `치명타 확률 +${lv * 7}%`,
-  },
-  keenEdge: {
-    id: 'keenEdge',
-    name: '사신의 예리함',
-    icon: '🗡️',
-    maxLv: 5,
-    desc: '치명타 피해 배율 +25% (레벨당)',
-    statLine: (lv) => `치명타 피해 +${lv * 25}%`,
+    desc: '치명타 확률 +7%, 치명타 피해 +20% (레벨당)',
+    statLine: (lv) => `치확 +${lv * 7}% · 치피 +${lv * 20}%`,
   },
   multiReishi: {
     id: 'multiReishi',
@@ -72,29 +65,5 @@ export const PASSIVES = {
     maxLv: 3,
     desc: '투사체 및 연쇄/칼날 개수 +1 (레벨당)',
     statLine: (lv) => `투사체 +${lv}`,
-  },
-  reiatsuBarrier: {
-    id: 'reiatsuBarrier',
-    name: '영압 방벽',
-    icon: '🛡️',
-    maxLv: 5,
-    desc: '피해 감소 +7%, 12초마다 영압 보호막 생성 (레벨당 +12)',
-    statLine: (lv) => `피감 +${lv * 7}% · 보호막 ${lv * 12}`,
-  },
-  spiritCycle: {
-    id: 'spiritCycle',
-    name: '영력 순환',
-    icon: '🔋',
-    maxLv: 5,
-    desc: '필살기(R) 충전 속도 +22%, 지속시간 +1.2초 (레벨당)',
-    statLine: (lv) => `충전 +${lv * 22}% · 지속 +${(lv * 1.2).toFixed(1)}s`,
-  },
-  soulResonance: {
-    id: 'soulResonance',
-    name: '영혼 공명',
-    icon: '☠️',
-    maxLv: 5,
-    desc: '상태이상(화상·빙결·혼란·표식) 지속 및 피해 +22% (레벨당)',
-    statLine: (lv) => `상태이상 효율 +${lv * 22}%`,
   },
 };
