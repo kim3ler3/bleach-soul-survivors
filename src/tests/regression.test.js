@@ -1,7 +1,8 @@
+import { RIG_MANIFEST } from '../data/rig_manifest.js';
 // BLEACH: SOUL SURVIVORS v2.1 FINAL POLISH + PROJECT 16 & 17 Automated Verification Suite
 import { GAME_MODES, DIFFICULTIES } from '../data/stages.js';
 import { PASSIVES } from '../data/passives.js';
-import { ANIM_FRAME_COUNTS, HERO_RIG_PROFILES, BEHAVIOR_TO_ANIMATION, resolveAttackStyleContract, computeRigPose } from '../rig_animation.js';
+import { ANIM_FRAME_COUNTS, ATTACK_TIMING_PHASES, getAttackTimingPhase, HERO_RIG_PROFILES, HERO_SPRITE_ANCHORS, HERO_BONE_LENGTHS, HERO_WEAPON_META, BEHAVIOR_TO_ANIMATION, resolveAttackStyleContract, computeRigPose, drawArticulatedWeaponOverlay, getArcRenderStats, resetArcRenderStats } from '../rig_animation.js';
 import { applyStoryStageClear, getStageUnlockDescription, getModeUnlockDescription, getDiffUnlockDescription, VALID_GAME_MODES, VALID_DIFF_IDS } from '../save/storage.js';
 import crypto from 'node:crypto';
 import { getFxRenderStats, resetFxRenderStats, spawnHitImpact } from '../fx.js';
@@ -1441,10 +1442,13 @@ test('v2.7.2 Hotfix: 55% zoom on 1920x1080 spawns non-boss enemies without insta
   assert.equal(aliveAfterTick, 3, `Non-boss enemies at 55% zoom must NOT be despawned on next tick (got ${aliveAfterTick})`);
 });
 
-// TEST 54: Streamlined 8 Core Passives & All 84 Weapon Evolutions Valid
-test('v2.7.2 Hotfix: Passives streamlined to 8 core items & all 84 weapon evoPassives are valid', () => {
+// TEST 54: All 12 Core Passives Restored & All 84 Weapon Evolutions Valid
+test('v2.7.3 P4: All 12 passives restored & all 84 weapon passive synergies are valid', () => {
   const keys = Object.keys(PASSIVES);
-  assert.equal(keys.length, 8, `Expected 8 core passives, got ${keys.length}`);
+  assert.equal(keys.length, 12, `Expected 12 passives, got ${keys.length}`);
+  for (const req of ['keenEdge', 'reiatsuBarrier', 'spiritCycle', 'soulResonance']) {
+    assert.ok(PASSIVES[req], `Missing restored passive: ${req}`);
+  }
   for (const w of Object.values(WEAPONS)) {
     assert.ok(PASSIVES[w.passive], `Weapon ${w.id} has invalid passive: ${w.passive}`);
   }
@@ -1475,68 +1479,287 @@ test('v2.7.2 Hotfix: Byakuya Bankai petal storm applies direct damage, bleed DoT
   assert.ok(en.hp < hpBeforeBleed, 'Bleed DoT must tick damage cleanly');
 });
 
-// TEST 56: 30s Bankai + 40s Cooldown (Min 10s Shikai), Shikai Return & 'bankai' Auto-Upgrade Preset
-test('v2.7.2 Hotfix: 30s Bankai + 40s cooldown enforces >=10s Shikai & bankai autoPreset prioritizes signature', () => {
+// TEST 56: Classic Bankai Duration Formula Restored (10.5s + star4 + ultDur + spiritCycle*1.2) + bankai autoPreset
+test('v2.7.3 P5: Classic Bankai duration formula restored (10.5s + bonuses) & bankai autoPreset persists', () => {
   const acc = createDefaultAccount();
   acc.selectedHero = 'byakuya';
-  acc.settings.upgradeMode = 'auto';
-  acc.settings.autoPreset = 'bankai';
-  acc.settings.autoStopOnEvo = false;
-  acc.settings.autoStopOnNewWeapon = false;
+  acc.stars.byakuya = 4; // +4s
+  acc.perm.ultDur = 2;   // +1.0s
   const g = createHeadlessGame(acc);
-  g.start(27261);
-
-  // Verify Shikai is active before Bankai
-  assert.equal(g.hasBankaiActive(), false);
-  g.ultUnlocked = true; g.ultCharge = 100; g.ultCooldown = 0;
+  g.start(27301);
+  g.passives.spiritCycle = 3; // +3.6s
+  g.ultUnlocked = true; g.ultCharge = 100;
   g.triggerBankaiUltimate();
-  assert.equal(g.ultTimer, 20.0, 'Bankai must last 20s');
-  assert.equal(g.ultCooldown, 30.0, 'Bankai cooldown must be 30s');
-  assert.equal(g.hasBankaiActive(), true);
-
-  // Advance 30.1s -> Bankai ends, returns to Shikai, ~9.9s cooldown remaining!
-  for (let i = 0; i < 201; i++) g.update(0.1);
-  assert.equal(g.hasBankaiActive(), false, 'Hero must return to Shikai after 30s Bankai');
-  assert.ok(g.ultCooldown >= 9.5 && g.ultCooldown <= 10.1, `Remaining Shikai cooldown must be ~10s, got ${g.ultCooldown.toFixed(2)}`);
-
-  // Cannot re-trigger Bankai during the 10s Shikai cooldown even if charge is 100%
-  g.ultCharge = 100;
-  g.triggerBankaiUltimate();
-  assert.equal(g.hasBankaiActive(), false, 'Bankai must be blocked during 10s Shikai cooldown');
-
-  // Advance remaining 10.1s -> cooldown reaches 0 -> Bankai can trigger again!
-  for (let i = 0; i < 101; i++) g.update(0.1);
-  assert.equal(g.ultCooldown, 0);
-  g.ultCharge = 100;
-  g.triggerBankaiUltimate();
-  assert.equal(g.hasBankaiActive(), true, 'Bankai must re-enable after 30s total cooldown');
-
-  // Verify 'bankai' preset is persisted by storage validation
+  const expected = 10.5 + 4 + 1.0 + 3.6; // 19.1s
+  assert.ok(Math.abs(g.ultTimer - expected) < 0.01, `Expected classic ultTimer=${expected}, got ${g.ultTimer}`);
+  assert.equal(g.ultCooldown, 0, 'Classic Bankai has no forced ultCooldown block');
   const mig = migrateAndValidateAccount({ settings: { autoPreset: 'bankai' } });
   assert.equal(mig.settings.autoPreset, 'bankai');
 });
 
-
-// TEST 57: Byakuya 2-Phase Bankai (0~5s Full-Screen Petal Storm, 5~20s All-Direction Homing)
-test('v2.7.2 Hotfix: Byakuya Bankai runs 5s full-screen petal storm then 15s homing petals', () => {
+// TEST 57: Byakuya Bankai Runs Full-Screen Petal Storm (0~4s) Then All-Direction Homing Petals
+test('v2.7.3 P5: Byakuya Bankai runs 4s full-screen petal storm then all-direction homing petals', () => {
   const acc = createDefaultAccount();
   acc.selectedHero = 'byakuya';
   const g = createHeadlessGame(acc);
-  g.start(27262);
-  g.ultUnlocked = true; g.ultCharge = 100; g.ultCooldown = 0;
+  g.start(27302);
+  g.ultUnlocked = true; g.ultCharge = 100;
   g.triggerBankaiUltimate();
   g.projectiles = [];
-  // Phase 1 (t=1.0s < 5.0s): no Bankai homing petals yet, full-screen bleed/slow active
   g.update(0.4);
-  const homingInP1 = g.projectiles.filter(p => p.kind === 'petal' && p.homing).length;
-  assert.equal(homingInP1, 0, 'First 5s must be pure full-screen petal storm (0 homing projectiles)');
-  // Advance to Phase 2 (ultElapsed = 6.0s -> ultTimer = 14.0s)
-  g.ultTimer = 14.0;
+  assert.equal(g.projectiles.filter(p => p.kind === 'petal' && p.homing).length, 0, 'First 4s is pure full-screen petal storm');
+  g.ultTimer = 5.0; // ultElapsed > 4.0s
   g.ultTick = 0;
   g.projectiles = [];
   g.update(0.4);
-  const homingInP2 = g.projectiles.filter(p => p.kind === 'petal' && p.homing).length;
-  assert.ok(homingInP2 >= 6, `5~20s Phase 2 must fire all-direction homing petals (got ${homingInP2})`);
+  assert.ok(g.projectiles.filter(p => p.kind === 'petal' && p.homing).length >= 6, 'Phase 2 must fire all-direction homing petals');
+});
+
+// TEST 58: All 12 Passives Real Numerical Calculation Verification (PROJECT 4)
+test('v2.7.3 P4: All 12 passives produce exact numerical effects in game formulas & shield generation', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(27303);
+
+  const baseCritDmg = g.getCritDmgMul();
+  g.passives.keenEdge = 2;
+  assert.ok(Math.abs(g.getCritDmgMul() - (baseCritDmg + 0.50)) < 0.001, 'keenEdge Lv.2 must add +0.50 critDmg');
+
+  const baseDef = g.getDefMul();
+  g.passives.reiatsuBarrier = 3;
+  assert.ok(g.getDefMul() < baseDef - 0.15, 'reiatsuBarrier Lv.3 must reduce damage taken by 21%');
+  g.player.shield = 0; g.player.shieldTimer = 0.01;
+  g.update(0.05);
+  assert.ok(g.player.shield >= 36, `reiatsuBarrier Lv.3 must grant periodic shield >= 36, got ${g.player.shield}`);
+
+  const baseStatus = g.getStatusMul();
+  g.passives.soulResonance = 2;
+  assert.ok(Math.abs(g.getStatusMul() - (baseStatus + 0.44)) < 0.001, 'soulResonance Lv.2 must add +44% status mul');
+
+  g.ultUnlocked = true; g.ultCharge = 0;
+  g.passives.spiritCycle = 0;
+  g.addUltCharge(10);
+  const chg0 = g.ultCharge;
+  g.ultCharge = 0;
+  g.passives.spiritCycle = 3; // +66%
+  g.addUltCharge(10);
+  assert.ok(g.ultCharge > chg0 * 1.5, `spiritCycle Lv.3 must boost ultCharge (${g.ultCharge.toFixed(1)} vs ${chg0.toFixed(1)})`);
+});
+
+// TEST 59: All 14 arcKind Visual Renderers Actually Executed Across 84 Weapons (PROJECT 3)
+test('v2.7.3 P3: All 14 distinct arcKind visualizers execute across the 84 weapons', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(27304);
+  resetArcRenderStats();
+  for (const w of Object.values(WEAPONS)) {
+    const c = resolveAttackStyleContract(w.owner, w.id, w.behavior, 'swing', 1.1, false);
+    const pose = computeRigPose(w.owner, 'attack', 3, c);
+    drawArticulatedWeaponOverlay(g.ctx, pose, c, false, false, { x: 16, y: -6 });
+  }
+  const stats = getArcRenderStats();
+  const renderedKinds = Object.keys(stats);
+  assert.equal(renderedKinds.length, 14, `All 14 arcKind visualizers must render, got ${renderedKinds.length}: ${renderedKinds.join(',')}`);
+});
+
+// TEST 60: Real Pixel-Measured HERO_SPRITE_ANCHORS & Segmented Sprite Render State (PROJECT 1 & 2)
+test('v2.7.3 P1/P2: All 14 heroes have real PNG-measured sprite anchors & segmented render telemetry', () => {
+  for (const h of HEROES) {
+    const a = HERO_SPRITE_ANCHORS[h.id];
+    assert.ok(a, `Missing HERO_SPRITE_ANCHORS for ${h.id}`);
+    assert.ok(a.waistRatio > 0.45 && a.waistRatio < 0.65, `${h.id} waistRatio out of range`);
+    assert.ok(a.handNormX > 0.50 && a.handNormX < 0.90, `${h.id} handNormX out of range`);
+    assert.ok(a.handNormY > 0.30 && a.handNormY < 0.60, `${h.id} handNormY out of range`);
+  }
+});
+
+// TEST 61: Normal Sword Characters Route to foley_slash_* (PROJECT 6)
+test('v2.7.3 P6: Normal sword hits route to foley_slash_* while elemental/heavy stay differentiated', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(27305);
+  g.sfx.hitGroupLastMs.clear();
+  g.sfx.playWeaponHitSfx('zangetsu_cut', { heroId: 'ichigo' });
+  assert.ok(g.sfx.lastHitSfxKey.startsWith('foley_slash_'), `Ichigo normal sword hit must play foley_slash_*, got ${g.sfx.lastHitSfxKey}`);
+  g.sfx.hitGroupLastMs.clear();
+  g.sfx.playWeaponHitSfx('hyorin', { heroId: 'toshiro' });
+  assert.ok(g.sfx.lastHitSfxKey.startsWith('foley_ice_'), `Toshiro ice hit must play foley_ice_*, got ${g.sfx.lastHitSfxKey}`);
+  g.sfx.hitGroupLastMs.clear();
+  g.sfx.playWeaponHitSfx('shunko', { heroId: 'yoruichi' });
+  assert.ok(g.sfx.lastHitSfxKey.startsWith('foley_lightning_'), `Yoruichi hit must play foley_lightning_*, got ${g.sfx.lastHitSfxKey}`);
+});
+
+
+// ==================== v2.7.4 TRUE ANIMATION ASSET & RIG TESTS ====================
+
+// TEST 62: All 14 Heroes x 16 Mutually-Exclusive Separated Body-Part & Weapon PNGs Exist (224 PNGs)
+test('v2.7.5 P1/P2: All 224 mutually-exclusive 16-part PNGs + checkerboard inspection sheet exist on disk', () => {
+  const parts = [
+    'head', 'torso', 'pelvis',
+    'arm_l_upper', 'arm_l_fore', 'hand_l',
+    'arm_r_upper', 'arm_r_fore', 'hand_r',
+    'leg_l_thigh', 'leg_l_calf', 'foot_l',
+    'leg_r_thigh', 'leg_r_calf', 'foot_r',
+    'weapon',
+  ];
+  let count = 0;
+  for (const h of HEROES) {
+    for (const p of parts) {
+      const fp = new URL(`../../public/assets/rig/${h.id}/${p}.png`, import.meta.url);
+      assert.ok(fs.existsSync(fp), `Missing rig part PNG: ${h.id}/${p}.png`);
+      assert.ok(fs.statSync(fp).size >= 67, `Rig part PNG too small: ${h.id}/${p}.png`);
+      count++;
+    }
+  }
+  assert.equal(count, 224);
+  assert.ok(fs.existsSync(new URL('../../public/assets/rig/v275_layer_inspection_sheet.png', import.meta.url)),
+    'Missing checkerboard layer inspection sheet');
+});
+
+// TEST 63: 6-Phase Attack Timing Curve (windup -> anticipation -> strike -> impact -> followThrough -> recovery)
+test('v2.7.4: 6-phase attack timing resolves cleanly across all 8 attack frames', () => {
+  const seen = new Set();
+  for (let f = 0; f < 8; f++) {
+    const pose = computeRigPose('ichigo', 'attack', f);
+    seen.add(pose.attackPhase);
+  }
+  for (const ph of ATTACK_TIMING_PHASES) {
+    assert.ok(seen.has(ph), `Attack timing phase missing from 8-frame sequence: ${ph}`);
+  }
+});
+
+// TEST 64: Independent Weapon Metadata Verified for All 14 Heroes (Yoruichi Unarmed)
+test('v2.7.4: Independent HERO_WEAPON_META defines gripAnchor/bladeBase/bladeTip/weaponPivot for all 14 heroes', () => {
+  for (const h of HEROES) {
+    const m = HERO_WEAPON_META[h.id];
+    assert.ok(m && m.weaponImage && Array.isArray(m.gripAnchor) && Array.isArray(m.bladeBase) && Array.isArray(m.bladeTip),
+      `Incomplete weapon meta for ${h.id}`);
+  }
+  assert.equal(HERO_WEAPON_META.yoruichi.kind, 'unarmed');
+  assert.equal(HERO_WEAPON_META.uryu.kind, 'bow');
+  assert.equal(HERO_WEAPON_META.kenpachi.kind, 'greatsword');
+  assert.equal(HERO_WEAPON_META.renji.kind, 'whip');
+});
+
+// TEST 65: Swing SFX (playWeaponSwingSfx) Separated From Enemy Hit SFX (playWeaponHitSfx)
+test('v2.7.4: Attack swing plays foley_slash_* independently from enemy impact SFX', () => {
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(27401);
+  g.sfx.hitGroupLastMs.clear();
+  g.triggerHeroAttackAnim(WEAPONS.getsuga, false);
+  assert.ok(g.sfx.lastSwingSfxKey && g.sfx.lastSwingSfxKey.startsWith('foley_slash_'),
+    `triggerHeroAttackAnim must trigger foley_slash_* swing SFX, got ${g.sfx.lastSwingSfxKey}`);
+});
+
+// TEST 66: Existing 12 Passives & Classic Bankai Balance Strictly Preserved
+test('v2.7.4: 12 passives & classic Bankai duration formula preserved untouched', () => {
+  assert.equal(Object.keys(PASSIVES).length, 12);
+  const acc = createDefaultAccount();
+  const g = createHeadlessGame(acc);
+  g.start(27402);
+  g.ultUnlocked = true; g.ultCharge = 100;
+  g.triggerBankaiUltimate();
+  assert.equal(g.ultTimer, 10.5);
+});
+
+
+// ==================== v2.7.6 HONEST RENDERED ANIMATION & AUDIT TESTS ====================
+
+// TEST 67: Honest 224-PNG Rig Audit Detects Empty PNGs & Marks Yoruichi Unarmed (PROJECT 1)
+test('v2.7.6 P1: Rig audit report detects empty PNGs honestly & marks Yoruichi unarmed', () => {
+  const auditPath = new URL('../../public/assets/rig/rig_audit_report.json', import.meta.url);
+  assert.ok(fs.existsSync(auditPath), 'rig_audit_report.json must exist');
+  const audit = JSON.parse(fs.readFileSync(auditPath, 'utf8'));
+  assert.equal(audit.totalChecked, 224);
+  assert.ok(Array.isArray(audit.emptyFiles) && audit.emptyFiles.length > 0, 'Audit must honestly flag empty PNGs');
+  assert.equal(audit.perHero.yoruichi.weaponMode, 'unarmed');
+  for (const h of HEROES) {
+    assert.equal(audit.perHero[h.id].skeletalRigEligible, false, 'Auto-sliced Voronoi parts must NOT be falsely marked eligible');
+  }
+});
+
+// TEST 68: Honest Telemetry — Zero `if (false)` Hack, rigManifestUsed===false When Not Drawing Rig (PROJECT 4 & 8)
+test('v2.7.6 P4/P8: sprites.js has zero if(false) hack & reports honest renderMode/rigManifestUsed', () => {
+  const sprSrc = fs.readFileSync(new URL('../sprites.js', import.meta.url), 'utf8');
+  assert.ok(!sprSrc.includes('if (false &&'), 'sprites.js must not contain dead if(false) hack');
+  const acc = createDefaultAccount();
+  acc.selectedHero = 'kenpachi';
+  const g = createHeadlessGame(acc);
+  g.start(27601);
+  g.render();
+  const st = getLastHeroRenderState();
+  assert.equal(st.renderMode, 'frame_by_frame', 'Kenpachi must use frame_by_frame mode');
+  assert.equal(st.rigManifestUsed, false, 'rigManifestUsed must honestly be false when skeletal rig is not rendered');
+});
+
+// TEST 69: Real Frame-by-Frame Sprites (f0/f1/f2/f3/bankai) Verified for Top 5 Heroes (PROJECT 2 & 3)
+test('v2.7.6 P2/P3: Ichigo, Byakuya, Kenpachi, Toshiro, Yamamoto have distinct real f0..f3 + bankai PNGs', () => {
+  for (const hid of ['ichigo', 'byakuya', 'kenpachi', 'toshiro', 'yamamoto']) {
+    const hashes = new Set();
+    for (const suf of ['_f0', '_f1', '_f2', '_f3', '_bankai']) {
+      const fp = new URL(`../../public/assets/${hid}${suf}.png`, import.meta.url);
+      assert.ok(fs.existsSync(fp), `Missing bespoke frame: ${hid}${suf}.png`);
+      const buf = fs.readFileSync(fp);
+      assert.ok(buf.length > 5000, `Frame too small: ${hid}${suf}.png`);
+      hashes.add(crypto.createHash('sha256').update(buf).digest('hex'));
+    }
+    assert.equal(hashes.size, 5, `${hid} f0/f1/f2/f3/bankai must all be genuinely distinct PNGs`);
+
+    // Verify drawShinigami actually switches spriteKey across Run f0 -> Run f1 -> Attack f2 -> Strike f3 -> Bankai
+    const acc = createDefaultAccount();
+    acc.unlockedHeroes = HEROES.map(x => x.id);
+    acc.selectedHero = hid;
+    const g = createHeadlessGame(acc);
+    g.start(27602);
+    g.isMoving = true; g.player.animState = 'run'; g.player.walkPhase = 0; g.render();
+    const kRun0 = getLastHeroRenderState().spriteKey;
+    g.player.walkPhase = 2.5; g.render();
+    const kRun1 = getLastHeroRenderState().spriteKey;
+    g.player.animState = 'attack'; g.player.animTimer = 0.22; g.render();
+    const kAtkWind = getLastHeroRenderState().spriteKey;
+    g.player.animTimer = 0.05; g.render();
+    const kAtkStrike = getLastHeroRenderState().spriteKey;
+    assert.equal(kRun0, `${hid}_f0`);
+    assert.equal(kRun1, `${hid}_f1`);
+    assert.equal(kAtkWind, `${hid}_f2`);
+    assert.equal(kAtkStrike, `${hid}_f3`);
+  }
+});
+
+// TEST 70: Per-Hero Measured Bone Lengths Replace Uniform 11/11/12/12 (PROJECT 4)
+test('v2.7.6 P4: HERO_BONE_LENGTHS provides distinct body proportions across tall/compact heroes', () => {
+  for (const h of HEROES) assert.ok(HERO_BONE_LENGTHS[h.id], `Missing bone lengths for ${h.id}`);
+  assert.ok(HERO_BONE_LENGTHS.kenpachi.torso > HERO_BONE_LENGTHS.toshiro.torso + 5, 'Kenpachi must be taller than Toshiro');
+  assert.ok(HERO_BONE_LENGTHS.kenpachi.upperArm > HERO_BONE_LENGTHS.rukia.upperArm + 3, 'Kenpachi arm must exceed Rukia arm');
+});
+
+// TEST 71: Dedicated Bankai Form Rendered for ALL 14 Heroes (PROJECT 5)
+test('v2.7.6 P5: All 14 heroes render dedicated _bankai PNG form during Bankai', () => {
+  for (const h of HEROES) {
+    const acc = createDefaultAccount();
+    acc.unlockedHeroes = HEROES.map(x => x.id);
+    acc.selectedHero = h.id;
+    const g = createHeadlessGame(acc);
+    g.start(27603);
+    g.ultUnlocked = true; g.ultCharge = 100;
+    g.triggerBankaiUltimate();
+    g.render();
+    const st = getLastHeroRenderState();
+    assert.equal(st.spriteKey, `${h.id}_bankai`, `${h.id} must render dedicated _bankai PNG`);
+    assert.equal(st.bankaiDedicatedSpriteUsed, true);
+  }
+});
+
+// TEST 72: README Hero & Game Mode Lists Match Actual Game Data 100%
+test('v2.7.6 P9: README lists exact 14 heroes (incl. shunsui & renji) & exact 6 game modes', () => {
+  const rm = fs.readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
+  for (const name of ['이치고', '뱌쿠야', '토시로', '야마모토', '켄파치', '아이젠', '우라하라', '루키아', '요루이치', '우르키오라', '우류', '슌스이', '그림죠', '렌지']) {
+    assert.ok(rm.includes(name), `README missing hero: ${name}`);
+  }
+  for (const modeId of ['story', 'endless', 'bossRush', 'dailySeed', 'noUpgrade', 'abyss']) {
+    assert.ok(rm.includes(modeId), `README missing mode: ${modeId}`);
+  }
 });
 
 console.log(`\nALL ${passed} TESTS PASSED SUCCESSFULLY!`);

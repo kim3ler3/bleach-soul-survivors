@@ -1,0 +1,109 @@
+{
+  "totalChecked": 224,
+  "emptyFiles": [
+    "ichigo/hand_l.png",
+    "toshiro/foot_l.png",
+    "urahara/hand_r.png",
+    "yoruichi/foot_l.png",
+    "yoruichi/foot_r.png",
+    "grimmjow/foot_l.png"
+  ],
+  "lowAlphaFiles": [],
+  "perHero": {
+    "ichigo": {
+      "emptyParts": [
+        "hand_l"
+      ],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "frame_by_frame",
+      "weaponMode": "armed"
+    },
+    "byakuya": {
+      "emptyParts": [],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "frame_by_frame",
+      "weaponMode": "armed"
+    },
+    "toshiro": {
+      "emptyParts": [
+        "foot_l"
+      ],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "frame_by_frame",
+      "weaponMode": "armed"
+    },
+    "yamamoto": {
+      "emptyParts": [],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "frame_by_frame",
+      "weaponMode": "armed"
+    },
+    "kenpachi": {
+      "emptyParts": [],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "frame_by_frame",
+      "weaponMode": "armed"
+    },
+    "aizen": {
+      "emptyParts": [],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "intact_sprite_hybrid",
+      "weaponMode": "armed"
+    },
+    "urahara": {
+      "emptyParts": [
+        "hand_r"
+      ],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "intact_sprite_hybrid",
+      "weaponMode": "armed"
+    },
+    "rukia": {
+      "emptyParts": [],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "intact_sprite_hybrid",
+      "weaponMode": "armed"
+    },
+    "yoruichi": {
+      "emptyParts": [
+        "foot_l",
+        "foot_r"
+      ],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "intact_sprite_hybrid",
+      "weaponMode": "unarmed"
+    },
+    "ulquiorra": {
+      "emptyParts": [],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "intact_sprite_hybrid",
+      "weaponMode": "armed"
+    },
+    "uryu": {
+      "emptyParts": [],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "intact_sprite_hybrid",
+      "weaponMode": "armed"
+    },
+    "shunsui": {
+      "emptyParts": [],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "intact_sprite_hybrid",
+      "weaponMode": "armed"
+    },
+    "grimmjow": {
+      "emptyParts": [
+        "foot_l"
+      ],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "intact_sprite_hybrid",
+      "weaponMode": "armed"
+    },
+    "renji": {
+      "emptyParts": [],
+      "skeletalRigEligible": false,
+      "selectedRenderMode": "intact_sprite_hybrid",
+      "weaponMode": "armed"
+    }
+  }
+}

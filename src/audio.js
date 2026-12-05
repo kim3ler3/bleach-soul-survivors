@@ -687,6 +687,19 @@ export class SoundEngine {
     return pool[idx];
   }
 
+  playWeaponSwingSfx(weaponId, opts = {}) {
+    if (!this.enabled || this.sfxVol <= 0.01) return false;
+    const nowMs = Date.now();
+    const last = this.hitGroupLastMs.get('swing_whoosh') || 0;
+    if (nowMs - last < 130) return false;
+    this.hitGroupLastMs.set('swing_whoosh', nowMs);
+    const pool = ['foley_slash_01', 'foley_slash_02', 'foley_slash_03', 'foley_slash_04', 'foley_slash_05', 'foley_slash_06'];
+    const key = this._pickFoleyPool('swing_whoosh', pool);
+    this.lastSwingSfxKey = key;
+    this.playSfx(key, { vol: opts.heavy ? 0.44 : 0.30, maxPoly: 2 });
+    return true;
+  }
+
   playWeaponHitSfx(weaponId, opts = {}) {
     if (!this.enabled || this.sfxVol <= 0.01) return false;
     const wid = String(weaponId || '');
@@ -729,10 +742,10 @@ export class SoundEngine {
       group = 'energy'; key = this._pickFoleyPool('energy', POOLS.energy);
     } else if (heroId === 'kenpachi' || wid.includes('kenpachi') || wid.includes('nozarashi') || wid.includes('kendo') || wid.includes('getsuga') || isHeavy) {
       group = 'heavy'; key = this._pickFoleyPool('heavy', POOLS.heavy);
-    } else if (heroId === 'grimmjow' || wid.includes('pantera') || wid.includes('claw')) {
+    } else if (heroId === 'grimmjow' || wid.includes('pantera') || wid.includes('claw') || heroId === 'ichigo' || heroId === 'rukia' || heroId === 'renji' || heroId === 'shunsui') {
       group = 'slash'; key = this._pickFoleyPool('slash', POOLS.slash);
     } else {
-      group = 'metal'; key = this._pickFoleyPool('metal', POOLS.metal);
+      group = 'slash'; key = this._pickFoleyPool('slash', POOLS.slash);
     }
 
     // Per-group cooldown throttle (prevents audio clipping when hitting 50 enemies at once; boss/crit get tighter window!)
@@ -745,6 +758,10 @@ export class SoundEngine {
 
     const vol = (isCrit ? 0.76 : isBoss ? 0.72 : isHeavy ? 0.66 : 0.48);
     this.playSfx(key, { vol, dist: opts.dist || 0, pan: opts.pan || 0, maxPoly: isCrit || isBoss ? 3 : 2 });
+    if (group === 'slash' && (isHeavy || isBoss || Math.random() < 0.35)) {
+      const clashKey = this._pickFoleyPool('metal', POOLS.metal);
+      this.playSfx(clashKey, { vol: vol * 0.52, dist: opts.dist || 0, pan: opts.pan || 0, maxPoly: 1 });
+    }
     return true;
   }
 

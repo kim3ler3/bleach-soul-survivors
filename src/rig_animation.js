@@ -2,6 +2,82 @@
 // PROJECT 3 (14-Hero 46-Keyframe Articulated Animation), PROJECT 4 (84-Weapon Behavior Contract),
 // PROJECT 5 (Exact Hand-to-Weapon FK Anchor System)
 
+
+// Real pixel-measured body-segment & hand-anchor coordinates from public/assets/*_sprite.png (v2.7.3 PROJECT 1 & 2)
+
+// v2.7.6 PROJECT 4: Per-hero measured skeletal bone lengths (replaces uniform 11/11/12/12 constants)
+export const HERO_BONE_LENGTHS = {
+  ichigo:    { torso: 19, upperArm: 11.5, foreArm: 11.2, thigh: 12.5, shin: 12.5 },
+  byakuya:   { torso: 20, upperArm: 11.8, foreArm: 11.5, thigh: 13.0, shin: 13.0 },
+  toshiro:   { torso: 15, upperArm:  9.2, foreArm:  9.0, thigh: 10.0, shin: 10.0 },
+  yamamoto:  { torso: 21, upperArm: 12.6, foreArm: 12.0, thigh: 13.2, shin: 12.8 },
+  kenpachi:  { torso: 23, upperArm: 13.8, foreArm: 13.2, thigh: 14.5, shin: 14.2 },
+  aizen:     { torso: 20, upperArm: 12.0, foreArm: 11.6, thigh: 13.2, shin: 13.0 },
+  urahara:   { torso: 19.5, upperArm: 11.6, foreArm: 11.4, thigh: 12.8, shin: 12.6 },
+  rukia:     { torso: 15.5, upperArm: 9.4, foreArm:  9.2, thigh: 10.4, shin: 10.4 },
+  yoruichi:  { torso: 17.5, upperArm: 10.6, foreArm: 10.4, thigh: 12.2, shin: 12.4 },
+  ulquiorra: { torso: 18.5, upperArm: 11.0, foreArm: 10.8, thigh: 12.2, shin: 12.0 },
+  uryu:      { torso: 19.0, upperArm: 11.4, foreArm: 11.2, thigh: 12.6, shin: 12.5 },
+  shunsui:   { torso: 21.5, upperArm: 12.8, foreArm: 12.4, thigh: 13.6, shin: 13.4 },
+  grimmjow:  { torso: 20.0, upperArm: 12.2, foreArm: 11.8, thigh: 13.0, shin: 12.8 },
+  renji:     { torso: 20.5, upperArm: 12.4, foreArm: 12.0, thigh: 13.2, shin: 13.0 },
+};
+
+export const HERO_SPRITE_ANCHORS = {
+  ichigo:    { waistRatio: 0.558, shoulderRatio: 0.299, handNormX: 0.696, handNormY: 0.425 },
+  byakuya:   { waistRatio: 0.558, shoulderRatio: 0.299, handNormX: 0.657, handNormY: 0.475 },
+  toshiro:   { waistRatio: 0.558, shoulderRatio: 0.299, handNormX: 0.646, handNormY: 0.463 },
+  yamamoto:  { waistRatio: 0.558, shoulderRatio: 0.299, handNormX: 0.701, handNormY: 0.446 },
+  kenpachi:  { waistRatio: 0.557, shoulderRatio: 0.299, handNormX: 0.757, handNormY: 0.482 },
+  aizen:     { waistRatio: 0.557, shoulderRatio: 0.299, handNormX: 0.738, handNormY: 0.455 },
+  urahara:   { waistRatio: 0.557, shoulderRatio: 0.299, handNormX: 0.593, handNormY: 0.445 },
+  rukia:     { waistRatio: 0.557, shoulderRatio: 0.299, handNormX: 0.595, handNormY: 0.436 },
+  yoruichi:  { waistRatio: 0.557, shoulderRatio: 0.299, handNormX: 0.737, handNormY: 0.436 },
+  ulquiorra: { waistRatio: 0.557, shoulderRatio: 0.299, handNormX: 0.741, handNormY: 0.395 },
+  uryu:      { waistRatio: 0.557, shoulderRatio: 0.299, handNormX: 0.773, handNormY: 0.468 },
+  shunsui:   { waistRatio: 0.557, shoulderRatio: 0.299, handNormX: 0.764, handNormY: 0.458 },
+  grimmjow:  { waistRatio: 0.557, shoulderRatio: 0.299, handNormX: 0.668, handNormY: 0.418 },
+  renji:     { waistRatio: 0.557, shoulderRatio: 0.299, handNormX: 0.816, handNormY: 0.459 },
+};
+
+const _arcRenderStats = {};
+export function resetArcRenderStats() {
+  for (const k of Object.keys(_arcRenderStats)) delete _arcRenderStats[k];
+}
+export function getArcRenderStats() {
+  return { ..._arcRenderStats };
+}
+
+
+// v2.7.4 Section 6: Explicit 6-Phase Attack Timing Curve
+export const ATTACK_TIMING_PHASES = ['windup', 'anticipation', 'strike', 'impact', 'followThrough', 'recovery'];
+export function getAttackTimingPhase(u) {
+  const t = Math.max(0, Math.min(1, u));
+  if (t < 0.16) return 'windup';
+  if (t < 0.30) return 'anticipation';
+  if (t < 0.50) return 'strike';
+  if (t < 0.64) return 'impact';
+  if (t < 0.84) return 'followThrough';
+  return 'recovery';
+}
+
+export const HERO_WEAPON_META = {
+  ichigo:    { weaponImage: 'assets/rig/ichigo/weapon.png',    gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.62, kind: 'cleaver' },
+  byakuya:   { weaponImage: 'assets/rig/byakuya/weapon.png',   gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.54, kind: 'katana' },
+  toshiro:   { weaponImage: 'assets/rig/toshiro/weapon.png',   gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.52, kind: 'katana' },
+  yamamoto:  { weaponImage: 'assets/rig/yamamoto/weapon.png',  gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.64, kind: 'odachi' },
+  kenpachi:  { weaponImage: 'assets/rig/kenpachi/weapon.png',  gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.68, kind: 'greatsword' },
+  aizen:     { weaponImage: 'assets/rig/aizen/weapon.png',     gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.54, kind: 'katana' },
+  urahara:   { weaponImage: 'assets/rig/urahara/weapon.png',   gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.54, kind: 'cane' },
+  rukia:     { weaponImage: 'assets/rig/rukia/weapon.png',     gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.52, kind: 'katana' },
+  yoruichi:  { weaponImage: 'assets/rig/yoruichi/weapon.png',  gripAnchor: [16, 18], bladeBase: [16, 18], bladeTip: [24, 18], weaponPivot: [16, 18], weaponScale: 0.45, kind: 'unarmed' },
+  ulquiorra: { weaponImage: 'assets/rig/ulquiorra/weapon.png', gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.64, kind: 'lance' },
+  uryu:      { weaponImage: 'assets/rig/uryu/weapon.png',      gripAnchor: [34, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [34, 18], weaponScale: 0.56, kind: 'bow' },
+  shunsui:   { weaponImage: 'assets/rig/shunsui/weapon.png',   gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.54, kind: 'dual' },
+  grimmjow:  { weaponImage: 'assets/rig/grimmjow/weapon.png',  gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [72, 18], weaponPivot: [16, 18], weaponScale: 0.48, kind: 'claws' },
+  renji:     { weaponImage: 'assets/rig/renji/weapon.png',     gripAnchor: [16, 18], bladeBase: [22, 18], bladeTip: [88, 18], weaponPivot: [16, 18], weaponScale: 0.68, kind: 'whip' },
+};
+
 export const ANIM_FRAME_COUNTS = {
   idle: 4,
   run: 8,
@@ -417,20 +493,21 @@ export function computeRigPose(heroId, animState = 'idle', frameIdx = 0, contrac
 
   // Skeleton proportions (in hero-local pixels, feet around y = +26, head around y = -28)
   const pelvis = { x: a.lungeX, y: 2 + a.pelvisY };
-  const torsoLen = 19;
+  const bones = HERO_BONE_LENGTHS[profile.heroId] || HERO_BONE_LENGTHS.ichigo;
+  const torsoLen = bones.torso;
   const shoulderBase = {
     x: pelvis.x + Math.sin(a.torsoTilt) * torsoLen,
     y: pelvis.y - Math.cos(a.torsoTilt) * torsoLen,
   };
   const head = {
-    x: shoulderBase.x + Math.sin(a.torsoTilt * 0.7) * 9,
-    y: shoulderBase.y - Math.cos(a.torsoTilt * 0.7) * 9,
+    x: shoulderBase.x + Math.sin(a.torsoTilt * 0.7) * (torsoLen * 0.46),
+    y: shoulderBase.y - Math.cos(a.torsoTilt * 0.7) * (torsoLen * 0.46),
   };
 
-  const upperArm = 11;
-  const foreArm = 11;
-  const thigh = 12;
-  const shin = 12;
+  const upperArm = bones.upperArm;
+  const foreArm = bones.foreArm;
+  const thigh = bones.thigh;
+  const shin = bones.shin;
 
   // Right arm (primary weapon hand)
   const rShoulder = { x: shoulderBase.x + 2, y: shoulderBase.y + 1 };
@@ -550,11 +627,16 @@ export function computeRigPose(heroId, animState = 'idle', frameIdx = 0, contrac
     };
   }
 
+  const uNorm = totalFrames > 1 ? f / (totalFrames - 1) : 0;
+  const attackPhase = (state === 'attack' || state === 'heavy') ? getAttackTimingPhase(uNorm) : 'idle';
+  const weaponMeta = HERO_WEAPON_META[profile.heroId] || HERO_WEAPON_META.ichigo;
   return {
     heroId: profile.heroId,
     animState: state,
+    attackPhase,
     frameIdx: f,
     totalFrames,
+    weaponMeta,
     torsoTilt: a.torsoTilt,
     pelvisY: a.pelvisY,
     lungeX: a.lungeX,
@@ -570,36 +652,176 @@ export function computeRigPose(heroId, animState = 'idle', frameIdx = 0, contrac
   };
 }
 
-// Render ONLY clean anime slash/energy arc trails during active attacks (never draw a duplicate floating stick-sword over the hero PNG!)
-export function drawArticulatedWeaponOverlay(ctx, pose, contract, isBankai, ultActive) {
+// v2.7.3 PROJECT 3: All 14 distinct arcKind visualizers anchored to real measured sprite hand coords!
+export function drawArticulatedWeaponOverlay(ctx, pose, contract, isBankai, ultActive, spriteHand = null) {
   const { weapon, profile, animState } = pose;
   const col = contract?.color || profile.colors.primary;
+  const accent = contract?.accentColor || profile.colors.accent;
   const isAttacking = animState === 'attack' || animState === 'heavy';
-  const heavy = animState === 'heavy' || contract?.isHeavy;
-
-  // Never draw a duplicate floating weapon/arm next to the hero's real anime PNG sprite when idle/running!
   if (!isAttacking) return;
 
+  const heavy = animState === 'heavy' || contract?.isHeavy;
+  const intensity = Math.max(0.7, Math.min(1.8, contract?.intensity || 1.0));
+  const arcKind = contract?.arcKind || 'crescent';
+  _arcRenderStats[arcKind] = (_arcRenderStats[arcKind] || 0) + 1;
+
+  // Use real pixel-measured sprite hand anchor when provided!
+  const hx = spriteHand ? spriteHand.x : weapon.grip.x * 0.45;
+  const hy = spriteHand ? spriteHand.y : weapon.grip.y * 0.45;
+  const r = Math.min(44, Math.max(18, 24 * intensity * (heavy ? 1.25 : 1.0)));
+
   ctx.save();
+  ctx.translate(hx, hy);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-
-  // Subtle, crisp anime slash motion-trail arc synchronized with the FK bladeTip pose
-  const r = Math.min(34, Math.max(18, Math.hypot(weapon.bladeTip.x - weapon.grip.x, weapon.bladeTip.y - weapon.grip.y) * 0.72));
-  const sweep = heavy ? 1.2 : 0.85;
-  ctx.globalAlpha = heavy ? 0.65 : 0.42;
   ctx.strokeStyle = col;
-  ctx.lineWidth = heavy ? 4.2 : 2.6;
-  ctx.beginPath();
-  ctx.arc(weapon.grip.x * 0.4, weapon.grip.y * 0.4, r, weapon.angle - sweep, weapon.angle + sweep * 0.3);
-  ctx.stroke();
+  ctx.fillStyle = col;
 
-  ctx.globalAlpha = heavy ? 0.72 : 0.45;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = heavy ? 1.6 : 1.0;
-  ctx.beginPath();
-  ctx.arc(weapon.grip.x * 0.4, weapon.grip.y * 0.4, Math.max(14, r - 2.5), weapon.angle - sweep * 0.8, weapon.angle + sweep * 0.2);
-  ctx.stroke();
+  if (arcKind === 'xSlash') {
+    // Crossed X-slash cleave (twin/cross weapons)
+    ctx.globalAlpha = heavy ? 0.78 : 0.56;
+    ctx.lineWidth = (heavy ? 4.4 : 2.8) * intensity;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.7, -r * 0.7); ctx.lineTo(r * 0.9, r * 0.7);
+    ctx.moveTo(-r * 0.7, r * 0.7); ctx.lineTo(r * 0.9, -r * 0.7);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4;
+    ctx.stroke();
+  } else if (arcKind === 'wideArc') {
+    // Heavy overhead wide cleave (Kenpachi / Yamamoto)
+    ctx.globalAlpha = heavy ? 0.76 : 0.55;
+    ctx.lineWidth = (heavy ? 6.0 : 4.0) * intensity;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.15, weapon.angle - 1.45, weapon.angle + 0.95);
+    ctx.stroke();
+    ctx.strokeStyle = accent; ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.98, weapon.angle - 1.25, weapon.angle + 0.8);
+    ctx.stroke();
+  } else if (arcKind === 'ringOrbit') {
+    // Spinning 360-degree orbit guard ring
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 2.8 * intensity;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (arcKind === 'petalWave') {
+    // Fan of sakura petal-blades (Byakuya)
+    ctx.globalAlpha = 0.72;
+    for (let k = -2; k <= 2; k++) {
+      const a = weapon.angle + k * 0.28;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillStyle = k % 2 === 0 ? col : '#fbcfe8';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.78, 0, 6.5 * intensity, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (arcKind === 'frostBurst') {
+    // 6-point crystalline frost star (Toshiro / Rukia)
+    ctx.globalAlpha = 0.72;
+    ctx.lineWidth = 2.2 * intensity;
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3 + pose.frameIdx * 0.15;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      ctx.stroke();
+    }
+  } else if (arcKind === 'pillarDrop') {
+    // Vertical sky-slam impact column (meteor/pillar)
+    ctx.globalAlpha = 0.65;
+    ctx.lineWidth = 5.0 * intensity;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.35, -r * 1.25);
+    ctx.lineTo(r * 0.35, r * 0.85);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.0;
+    ctx.stroke();
+  } else if (arcKind === 'chainBolt') {
+    // Jagged chain/lightning thrust zigzag (Yoruichi / chain)
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 2.6 * intensity;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(r * 0.45, -7);
+    ctx.lineTo(r * 0.75, 7);
+    ctx.lineTo(r * 1.35, -2);
+    ctx.stroke();
+  } else if (arcKind === 'sealCircle') {
+    // Rotating Kido hex-seal ring (Urahara / trapZone)
+    ctx.globalAlpha = 0.64;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let k = 0; k <= 6; k++) {
+      const a = (k * Math.PI) / 3 + pose.frameIdx * 0.2;
+      const px = Math.cos(a) * r * 0.85, py = Math.sin(a) * r * 0.85;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  } else if (arcKind === 'sigilWave') {
+    // Summon twin-ring sigil pulse
+    ctx.globalAlpha = 0.62;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.98, 0, Math.PI * 2); ctx.stroke();
+  } else if (arcKind === 'mirrorWave') {
+    // Kyoka Suigetsu shattering mirror shards (Aizen)
+    ctx.globalAlpha = 0.68;
+    ctx.lineWidth = 2.0;
+    for (let k = -1; k <= 1; k++) {
+      ctx.beginPath();
+      ctx.moveTo(k * 10, -r * 0.7);
+      ctx.lineTo(k * 10 + 14, 0);
+      ctx.lineTo(k * 10, r * 0.7);
+      ctx.stroke();
+    }
+  } else if (arcKind === 'lanceRay') {
+    // Piercing linear lance/arrow/beam streak (Uryu / Ulquiorra)
+    ctx.globalAlpha = 0.80;
+    ctx.lineWidth = (heavy ? 5.2 : 3.2) * intensity;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(r * 1.45, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(r * 1.45, 0, 3.8, 0, Math.PI * 2); ctx.fill();
+  } else if (arcKind === 'blitzTrail') {
+    // High-speed dash-strike parallel trails (Grimmjow / dashStrike)
+    ctx.globalAlpha = 0.72;
+    ctx.lineWidth = 2.6 * intensity;
+    for (let k = -1; k <= 1; k++) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.4, k * 8);
+      ctx.lineTo(r * 1.15, k * 8);
+      ctx.stroke();
+    }
+  } else if (arcKind === 'crossMark') {
+    // Execution cross-reticle mark (executeMark)
+    ctx.globalAlpha = 0.78;
+    ctx.lineWidth = 2.8 * intensity;
+    ctx.beginPath();
+    ctx.arc(r * 0.45, 0, r * 0.52, 0, Math.PI * 2);
+    ctx.moveTo(r * 0.45 - 12, -12); ctx.lineTo(r * 0.45 + 12, 12);
+    ctx.moveTo(r * 0.45 - 12, 12); ctx.lineTo(r * 0.45 + 12, -12);
+    ctx.stroke();
+  } else {
+    // Default 'crescent' horizontal slash arc
+    const sweep = heavy ? 1.2 : 0.85;
+    ctx.globalAlpha = heavy ? 0.68 : 0.46;
+    ctx.lineWidth = (heavy ? 4.4 : 2.8) * intensity;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, weapon.angle - sweep, weapon.angle + sweep * 0.3);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = heavy ? 1.6 : 1.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(12, r - 2.5), weapon.angle - sweep * 0.8, weapon.angle + sweep * 0.2);
+    ctx.stroke();
+  }
 
   ctx.restore();
 }

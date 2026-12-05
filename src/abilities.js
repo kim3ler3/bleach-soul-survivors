@@ -5,10 +5,14 @@ import { spawnDeathBurst } from './fx.js';
 
 export function activateHeroUltimate(game) {
   const h = game.hero;
-  // v2.7.2: 20s Bankai transformation + 30s total cooldown (guarantees >= 10s Shikai state between Bankai uses!)
+  // v2.7.3 PROJECT 5: Restored classic Bankai duration (10.5s + heroStars>=4 + ultDur + spiritCycle)
+  const durBonus = (game.heroStars >= 4 ? 4 : 0)
+    + game._perm('ultDur') * 0.5
+    + (game.passives.spiritCycle || 0) * 1.2;
+
   game.ultCharge = 0;
-  game.ultTimer = 20.0;
-  game.ultCooldown = 30.0;
+  game.ultTimer = 10.5 + durBonus;
+  game.ultCooldown = 0;
   game.ultFinisherFired = false;
   game.aizenDecoy = (h.id === 'aizen') ? { x: game.player.x + 110, y: game.player.y - 40 } : null;
   game.ultMaxTimer = game.ultTimer;
@@ -81,8 +85,8 @@ export function updateHeroUltimate(game, dt) {
     } else if (h.id === 'byakuya') {
       // Byakuya 20s Bankai: Phase 1 (first 5s) = Full-screen Petal Storm (slice + Bleed + Slow)
       //                     Phase 2 (next 15s) = All-direction Homing Petal Storm (360deg homing blades)
-      const ultElapsed = (game.ultMaxTimer || 20.0) - game.ultTimer;
-      if (ultElapsed < 5.0) {
+      const ultElapsed = (game.ultMaxTimer || 10.5) - game.ultTimer;
+      if (ultElapsed < 4.0) {
         const screenR = Math.max(680, (Math.max(game.width || 1280, game.height || 720) * 0.68) / Math.max(0.55, game.zoom || 1.0));
         for (let ei = game.enemies.length - 1; ei >= 0; ei--) {
           const e = game.enemies[ei];

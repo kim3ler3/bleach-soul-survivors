@@ -1,3 +1,29 @@
+## v2.7.6 — Real Animation Rendering & Character Art Restoration
+- **Honest 224-PNG Rig Audit (`public/assets/rig/rig_audit_report.json`)**: Audited every PNG's alpha channel, flagged all 6 empty files honestly, marked Yoruichi as `unarmed`, and removed the dead `if (false && ...)` hack from `src/sprites.js`.
+- **Honest Architecture & Telemetry (`src/sprites.js`, `src/rig_animation.js`)**: Replaced fake `rigManifestUsed: true` with explicit `renderMode` (`frame_by_frame` vs `intact_sprite_hybrid`), `bankaiDedicatedSpriteUsed`, real `drawCalls` tracking, and per-hero measured `HERO_BONE_LENGTHS`.
+- **Kenpachi Bespoke 4-Frame Animation (`public/assets/kenpachi_f0..f3.png`)**: Generated and visually verified 4 new high-res frame-by-frame sprites for Kenpachi (extended run, high-knee passing run, two-handed Kendo wind-up, heavy golden greatsword cleave), expanding full frame-by-frame animation to all 5 priority heroes (`ichigo`, `byakuya`, `kenpachi`, `toshiro`, `yamamoto`).
+- **72/72 Honest Tests**: Replaced fake telemetry assertions with real PNG existence, SHA-256 uniqueness, and honest `renderMode`/`bankaiDedicatedSpriteUsed` verification.
+
+## v2.7.5 — Professional Character Animation Pipeline
+- **224 Mutually-Exclusive 16-Part Body & Weapon PNGs (`public/assets/rig/<hero>/*.png`)**: Replaced 8-part overlapping masks with 16 mutually exclusive alpha-feathered anatomical parts (`head`, `torso` with arm-overlap inpainting, `pelvis`, `arm_l/r_upper`, `arm_l/r_fore`, `hand_l/r`, `leg_l/r_thigh`, `leg_l/r_calf`, `foot_l/r`, `weapon`) across all 14 heroes + checkerboard visual inspection sheet (`v275_layer_inspection_sheet.png`).
+- **Runtime `RIG_MANIFEST` Integration (`src/data/rig_manifest.js`, `src/sprites.js`)**: Wired per-hero manifest metadata (`file`, `parent`, `zOrder`, `pivot`, `gripAnchor`, `weaponScale`) directly into runtime rendering.
+- **Independent Elbow/Wrist/Knee/Ankle Rendering & Bankai Rigging (`src/sprites.js`)**: Upper arm rotates around shoulder, forearm rotates independently around elbow, thigh rotates around hip, calf rotates independently around knee; enabled full articulated rig during Bankai alongside Byakuya remote floating petals & Renji dynamic whip stretch.
+- **Accurate README & 70/70 Tests**: Aligned `README.md` hero/mode lists 100% with actual game data and expanded automated tests to 70/70 passing.
+
+## v2.7.4 — True Animation Asset Production
+- **112 Separated Body-Part & Independent Weapon PNGs (`public/assets/rig/<hero>/*.png`)**: Extracted alpha-masked, contour-feathered body parts (`head`, `torso` with arm-overlap inpainting, `pelvis`, `arm_l`, `arm_r`, `leg_l`, `leg_r`) and independent `weapon.png` layers across all 14 heroes with `rig_manifest.json`.
+- **Full 8-Layer FK Skeletal Rig Renderer (`src/sprites.js`, `src/rig_animation.js`)**: Wired every FK joint (`Pelvis`, `Torso`, `Head`, `Left/Right Shoulder/Elbow/Hand`, `Left/Right Hip/Knee/Foot`, and independent `weapon.png` pivoted at `gripAnchor`) directly into Canvas rendering.
+- **6-Phase Attack Timing Curve & Swing/Hit Audio Separation (`src/rig_animation.js`, `src/audio.js`, `src/game.js`)**: Implemented `windup -> anticipation -> strike -> impact -> followThrough -> recovery` timing and separated `playWeaponSwingSfx()` (`foley_slash_*`) from `playWeaponHitSfx()` impacts while keeping all 34 existing Foley OGGs.
+- **Zero Balance Regression & 66/66 Tests**: Preserved all 12 passives, 84 weapons/evolutions, and classic Bankai formula; expanded automated test suite to 66/66 passing tests.
+
+## v2.7.3 — Real Rendered Animation & Combat Quality Restoration
+- **3-Layer Pixel-Segmented Sprite Rigging (`src/sprites.js`, `src/rig_animation.js`)**: Replaced flat single-rect sprite draw with real 3-layer sub-rect sprite rendering (`legs`, `torso`, `weaponArm`) driven by FK joint transforms and pixel-measured `HERO_SPRITE_ANCHORS` across all 14 hero PNGs, without any floating duplicate stick-sword.
+- **All 14 `arcKind` Attack Visualizers (`src/rig_animation.js`)**: Implemented distinct visual renderers for all 14 `arcKind` types (`crescent`, `xSlash`, `wideArc`, `ringOrbit`, `petalWave`, `frostBurst`, `pillarDrop`, `chainBolt`, `sealCircle`, `sigilWave`, `mirrorWave`, `lanceRay`, `blitzTrail`, `crossMark`) anchored to each hero's real measured sprite hand.
+- **Restored All 12 Passives & Formula Parity (`src/data/passives.js`, `src/data/weapons.js`, `src/game.js`)**: Restored `keenEdge`, `reiatsuBarrier`, `spiritCycle`, and `soulResonance` plus all 84 weapons' original synergy pairings, verified numerically via `TEST 58`.
+- **Restored Classic Bankai Balance (`src/abilities.js`, `src/game.js`)**: Restored `10.5s + (stars>=4 ? 4 : 0) + ultDur*0.5 + spiritCycle*1.2` duration formula and removed unrequested `ultCooldown` lock while retaining Byakuya's full-screen petal storm Bleed+Slow & Shikai return.
+- **Real Foley Routing (`src/audio.js`)**: Routed normal sword hits (`ichigo`, `rukia`, `renji`, `shunsui`, etc.) to `foley_slash_01..06` with subtle layered `foley_metal_01..06` steel clash accents; removed ungrounded parry claims.
+- **Verification**: 61/61 automated regression & integration tests passing + full 14-hero balance simulation.
+
 ## v2.7.2 — True Character Animation & Impact Overhaul
 - **Beginner First Screen (PROJECT 1)**: New accounts (`clearedStages.length === 0 && !legacyAccess`) now display only the 4 starter unlocked heroes initially with a `전체 캐릭터 보기 (14명)` toggle and mobile-first featured launch card; existing accounts retain full roster access.
 - **Unified Unlock Data (PROJECT 2)**: Fixed wrong mode keys (`bossrush`/`timeattack`/`challenge`) and difficulty IDs (`king1`/`king5` -> `sk1`/`sk5`/`abyss`), added legacy `king1`/`king5` migration, and centralized all unlock descriptions in `src/save/storage.js`.

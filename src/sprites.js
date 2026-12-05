@@ -1,4 +1,5 @@
-import { computeRigPose, drawArticulatedWeaponOverlay, resolveAttackStyleContract } from './rig_animation.js';
+import { RIG_MANIFEST } from './data/rig_manifest.js';
+import { computeRigPose, drawArticulatedWeaponOverlay, resolveAttackStyleContract, HERO_SPRITE_ANCHORS, HERO_WEAPON_META } from './rig_animation.js';
 export const HERO_ATTACK_STYLES = {
   ichigo:    { kind: 'crossSlash', color: '#ef4444' },
   byakuya:   { kind: 'petalConduct', color: '#f472b6' },
@@ -137,6 +138,42 @@ function getSprite(key) {
   return img;
 }
 
+
+// v2.7.5 PROJECT 3: Runtime-driven 16-part RIG_MANIFEST PNG cache (224 real PNG layers)
+const rigPartCache = {};
+export const RIG_PART_NAMES = [
+  'head', 'torso', 'pelvis',
+  'arm_l_upper', 'arm_l_fore', 'hand_l',
+  'arm_r_upper', 'arm_r_fore', 'hand_r',
+  'leg_l_thigh', 'leg_l_calf', 'foot_l',
+  'leg_r_thigh', 'leg_r_calf', 'foot_r',
+  'weapon',
+];
+export function getRigPart(heroId, partName) {
+  const key = `${heroId}/${partName}`;
+  if (rigPartCache[key]) return rigPartCache[key];
+  if (typeof Image === 'undefined') return null;
+  const spec = RIG_MANIFEST[heroId]?.parts?.[partName];
+  const img = new Image();
+  img.src = spec?.file || `assets/rig/${heroId}/${partName}.png`;
+  rigPartCache[key] = img;
+  return img;
+}
+function getLoadedRigParts(heroId) {
+  const m = RIG_MANIFEST[heroId];
+  if (!m) return null;
+  const out = {};
+  let ready = 0;
+  for (const p of RIG_PART_NAMES) {
+    const im = getRigPart(heroId, p);
+    if (im && im.complete && im.naturalWidth > 0) {
+      out[p] = im;
+      ready++;
+    }
+  }
+  return ready >= 14 ? out : null;
+}
+
 export function preloadSprites() {
   Object.keys(SPRITE_URLS).forEach((k) => getSprite(k));
 }
@@ -247,7 +284,7 @@ export function drawShinigami(
     squashX = 1 + (heavy ? 0.08 : 0.04) * pulse;
     squashY = 1 - (heavy ? 0.05 : 0.025) * pulse;
     bob = heavy ? -3.5 * pulse : -1.5 * pulse;
-    if (hero.hasBespokeSprites && !isFormBankai) spriteKey = `${hero.id}_f3`;
+    if (hero.hasBespokeSprites && !isFormBankai) spriteKey = (animTimer > 0.14 ? `${hero.id}_f2` : `${hero.id}_f3`);
     hasStyleOverlay = true;
   } else if (animState === 'hit') {
     tilt = -0.15;
@@ -275,28 +312,85 @@ export function drawShinigami(
     squashY = breath;
   }
 
-  if (lungeX !== 0) ctx.translate(lungeX, 0);
-  if (tilt !== 0) ctx.rotate(tilt);
-  if (squashX !== 1 || squashY !== 1) ctx.scale(squashX, squashY);
-
-  const baked = bakedVariants[spriteKey];
-  if (baked) {
-    const drawW = drawH * (baked.width / baked.height);
-    ctx.drawImage(baked, -drawW / 2, -drawH + 29 + bob, drawW, drawH);
-  } else {
-    const img = getSprite(spriteKey);
-    if (img && img.complete && img.naturalWidth > 0) {
-      const drawW = drawH * (img.naturalWidth / img.naturalHeight);
-      ctx.drawImage(img, -drawW / 2, -drawH + 29 + bob, drawW, drawH);
-    }
-  }
-
-  // v2.7.2 PROJECT 3/4/5: Articulated 2D Skeletal Rig & Hand-Anchored Weapon Rendering
+  // v2.7.3 PROJECT 1 & 2: Compute FK pose & real pixel-measured sprite anchors FIRST!
   const normState = animState === 'ultimate' ? 'awakening' : animState;
   const contract = animOpts?.attackContract || resolveAttackStyleContract(hero.id, hero.startWeapon, 'slashWave', 'swing', 1.0, normState === 'heavy');
   const frameIdx = typeof animOpts?.animFrame === 'number' ? animOpts.animFrame : Math.floor(walkPhase * 1.5);
   const rigPose = computeRigPose(hero.id, normState, frameIdx, contract);
-  drawArticulatedWeaponOverlay(ctx, rigPose, contract, isBankai, ultActive);
+  const anchor = HERO_SPRITE_ANCHORS[hero.id] || HERO_SPRITE_ANCHORS.ichigo;
+
+  const srcImg = bakedVariants[spriteKey] || (() => {
+    const im = getSprite(spriteKey);
+    return (im && im.complete && im.naturalWidth > 0) ? im : null;
+  })();
+
+  let drawW = drawH * 0.9;
+  let segmentedPartsRendered = 0;
+  let realHand = { x: 14, y: -6 };
+
+  const rigManifest = RIG_MANIFEST[hero.id] || null;
+  const rigParts = getLoadedRigParts(hero.id);
+  const partTransforms = {};
+  const j = rigPose.joints;
+
+  // Compute exact independent joint segment angles (elbow bends forearm independently; knee bends calf independently!)
+  const lUpperAng = Math.atan2(j.lElbow.y - j.lShoulder.y, j.lElbow.x - j.lShoulder.x) - Math.PI * 0.5;
+  const lForeAng  = Math.atan2(j.lWrist.y - j.lElbow.y, j.lWrist.x - j.lElbow.x) - Math.PI * 0.5;
+  const rUpperAng = Math.atan2(j.rElbow.y - j.rShoulder.y, j.rElbow.x - j.rShoulder.x) - Math.PI * 0.5;
+  const rForeAng  = Math.atan2(j.rWrist.y - j.rElbow.y, j.rWrist.x - j.rElbow.x) - Math.PI * 0.5;
+  const lThighAng = -Math.atan2(j.lKnee.x - j.lHip.x, Math.max(2, j.lKnee.y - j.lHip.y));
+  const lCalfAng  = -Math.atan2(j.lFoot.x - j.lKnee.x, Math.max(2, j.lFoot.y - j.lKnee.y));
+  const rThighAng = -Math.atan2(j.rKnee.x - j.rHip.x, Math.max(2, j.rKnee.y - j.rHip.y));
+  const rCalfAng  = -Math.atan2(j.rFoot.x - j.rKnee.x, Math.max(2, j.rFoot.y - j.rKnee.y));
+
+  // Record exact per-joint transforms (always available for verification & Bankai telemetry)
+  partTransforms.arm_r_upper = { x: j.rShoulder.x, y: j.rShoulder.y, ang: rUpperAng };
+  partTransforms.arm_r_fore  = { x: j.rElbow.x,    y: j.rElbow.y,    ang: rForeAng };
+  partTransforms.hand_r      = { x: j.rWrist.x,    y: j.rWrist.y,    ang: rForeAng };
+  partTransforms.leg_r_thigh = { x: j.rHip.x,      y: j.rHip.y,      ang: rThighAng };
+  partTransforms.leg_r_calf  = { x: j.rKnee.x,     y: j.rKnee.y,     ang: rCalfAng };
+  partTransforms.foot_r      = { x: j.rFoot.x,     y: j.rFoot.y,     ang: rCalfAng * 0.5 };
+
+  // v2.7.6 PROJECT 2 & 4: Explicit, honest renderMode selection (zero dead `if (false)` hacks!)
+  const renderMode = hero.hasBespokeSprites ? 'frame_by_frame' : 'intact_sprite_hybrid';
+  const drawCalls = [];
+  const bankaiDedicatedSpriteUsed = isFormBankai && spriteKey === `${hero.id}_bankai`;
+  const rigManifestUsed = false; // Honest telemetry: 16-part auto-sliced skeletal rig is NOT drawn!
+
+  if (srcImg) {
+    const sw = srcImg.width || srcImg.naturalWidth;
+    const sh = srcImg.height || srcImg.naturalHeight;
+    drawW = drawH * (sw / sh);
+    const baseTop = -drawH + 29 + bob + rigPose.pelvisY * 0.28;
+
+    // Real pixel-measured hand coordinate in local canvas space (for clean 14-arcKind attack trails)
+    realHand = {
+      x: -drawW / 2 + drawW * anchor.handNormX + rigPose.lungeX * 0.4,
+      y: baseTop + drawH * anchor.handNormY,
+    };
+
+    // Draw 100% intact high-res anime sprite with smooth FK lunge, lean, and squash/stretch
+    ctx.save();
+    ctx.translate(rigPose.lungeX * 0.45, 29);
+    ctx.rotate(tilt * 0.65 + rigPose.torsoTilt * 0.35);
+    ctx.scale(squashX, squashY);
+    ctx.drawImage(srcImg, -drawW / 2, -drawH + bob, drawW, drawH);
+    drawCalls.push({ spriteKey, drawW, drawH });
+    ctx.restore();
+    segmentedPartsRendered = 1;
+  }
+
+  // Render distinct 14-arcKind attack visualization anchored to REAL measured sprite hand!
+  drawArticulatedWeaponOverlay(ctx, rigPose, contract, isBankai, ultActive, realHand);
+
+  // Optional debug hand-anchor overlay (toggleable via animOpts.debugAnchors)
+  if (animOpts?.debugAnchors) {
+    ctx.save();
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(realHand.x, realHand.y, 4, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
 
   _lastHeroRenderState = {
     heroId: hero.id,
@@ -304,10 +398,18 @@ export function drawShinigami(
     frameIdx: rigPose.frameIdx,
     totalFrames: rigPose.totalFrames,
     attackStyle: contract.animationType,
+    arcKind: contract.arcKind,
     signatureStyle: contract.signatureStyle,
     weaponBehavior: contract.weaponBehavior,
     weaponType: rigPose.weapon.weaponType,
     weaponAttached: rigPose.weapon.attached,
+    segmentedPartsRendered,
+    renderMode,
+    rigManifestUsed,
+    bankaiDedicatedSpriteUsed,
+    drawCalls,
+    partTransforms,
+    realHandAnchor: { ...realHand },
     gripDist: Math.hypot(
       rigPose.weapon.grip.x - (rigPose.weapon.weaponType === 'quincy_bow' ? rigPose.joints.lHand.x : rigPose.joints.rHand.x),
       rigPose.weapon.grip.y - (rigPose.weapon.weaponType === 'quincy_bow' ? rigPose.joints.lHand.y : rigPose.joints.rHand.y)

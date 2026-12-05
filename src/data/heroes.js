@@ -110,7 +110,7 @@ export const HEROES = [
     style: '근접 광전사',
     role: '11번대 대장 · 근접 광전사형',
     portrait: './assets/kenpachi.png',
-    hasBespokeSprites: false,
+    hasBespokeSprites: true,
     color: '#eab308',
     secondary: '#f59e0b',
     startWeapon: 'kenpachiCleave',

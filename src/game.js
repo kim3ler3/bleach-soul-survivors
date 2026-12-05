@@ -565,6 +565,7 @@ export class Game {
     }
     this.player.animTimer = Math.max(this.player.animTimer || 0, isHeavy ? 0.34 : 0.24);
     this.player.swingPhase = Math.max(this.player.swingPhase, isHeavy ? 1.15 : 0.85);
+    this.sfx?.playWeaponSwingSfx?.(wDef?.id, { heavy: isHeavy, heroId: this.hero?.id });
   }
 
   triggerDash() {
@@ -588,7 +589,7 @@ export class Game {
   }
 
   triggerBankaiUltimate() {
-    if (!this.ultUnlocked || this.ultTimer > 0 || this.ultCooldown > 0 || this.ultCharge < 100) return;
+    if (!this.ultUnlocked || this.ultTimer > 0 || this.ultCharge < 100) return;
     activateHeroUltimate(this);
     this.tutorial?.onBankaiUsed();
   }
@@ -1411,12 +1412,12 @@ export class Game {
         const sigId = this.hero?.startWeapon;
         const sigPassive = WEAPONS[sigId]?.passive;
         const prefMap = {
-          bankai: [sigId, 'soulHarvest', sigPassive, 'reiatsu', 'area'].filter(Boolean),
-          attack: ['reiatsu', 'critFocus', 'multiReishi'],
-          survival: ['resonance', 'shunpoMastery'],
+          bankai: [sigId, 'spiritCycle', sigPassive, 'soulHarvest', 'reiatsu'].filter(Boolean),
+          attack: ['reiatsu', 'critFocus', 'keenEdge', 'multiReishi'],
+          survival: ['resonance', 'reiatsuBarrier', 'shunpoMastery'],
           speed: ['haste', 'shunpoMastery', 'multiReishi'],
           area: ['area', 'reiatsu', 'multiReishi'],
-          ultimate: ['soulHarvest', 'reiatsu'],
+          ultimate: ['spiritCycle', 'soulHarvest', 'reiatsu', 'soulResonance'],
           recommended: [],
         };
         const prefs = prefMap[preset] || [];
