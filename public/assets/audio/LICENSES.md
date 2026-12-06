@@ -18,3 +18,9 @@
 - **Files**: `foley_slash_01..06.ogg`, `foley_metal_01..06.ogg`, `foley_heavy_01..04.ogg`, `foley_parry_01..04.ogg`, `foley_energy_01..05.ogg`, `foley_ice_01..03.ogg`, `foley_fire_01..03.ogg`, `foley_lightning_01..03.ogg`
 - **Source**: 100% original procedural physical-modeling DSP synthesis (NumPy/SciPy modal resonators, filtered transients, sub-bass punch, Schroeder reverb, libvorbis 44.1kHz stereo). Zero copyrighted anime audio or renamed copies.
 - **License**: Original project assets (CC0 / MIT compatible).
+
+## v2.8.0 TRUE BANKAI — 15 Ultimate SFX + 14 Hero Bankai BGM Cues (29 Files)
+- **SFX (15 files)**: `ult_ichigo_getsuga.ogg`, `ult_toshiro_dragon.ogg`, `ult_toshiro_icegrow.ogg`, `ult_toshiro_shatter.ogg`, `ult_yamamoto_heat.ogg`, `ult_kenpachi_slam.ogg`, `ult_rukia_silence.ogg`, `ult_shunsui_koto.ogg`, `ult_urahara_stitch.ogg`, `ult_aizen_mirror.ogg`, `ult_yoruichi_thunder.ogg`, `ult_ulquiorra_lanza.ogg`, `ult_uryu_reishi.ogg`, `ult_grimmjow_roar.ogg`, `ult_renji_zabimaru.ogg`
+- **BGM (14 files)**: `bankai_<heroId>.ogg` for all 14 playable characters (distinct BPM, scale, bass, and lead motifs; 16s seamless stereo OGG loops).
+- **Source**: 100% original procedural DSP synthesis via `build_v28_ultimate_audio.py` (NumPy + FFmpeg libvorbis 44.1kHz stereo). Zero copyrighted anime OST or voice clips.
+- **License**: Original project assets (CC0 / MIT compatible).

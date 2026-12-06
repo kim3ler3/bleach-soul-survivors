@@ -26,6 +26,20 @@ export const BGM_THEMES = {
   boss_final:   { file: 'assets/audio/bgm/boss_final.ogg',   loop: true },
   abyss:        { file: 'assets/audio/bgm/abyss.ogg',        loop: true },
   bankai:       { file: 'assets/audio/bgm/bankai.ogg',       loop: true },
+  bankai_ichigo:    { file: 'assets/audio/bgm/bankai_ichigo.ogg', loop: true },
+  bankai_byakuya:    { file: 'assets/audio/bgm/bankai_byakuya.ogg', loop: true },
+  bankai_toshiro:    { file: 'assets/audio/bgm/bankai_toshiro.ogg', loop: true },
+  bankai_yamamoto:    { file: 'assets/audio/bgm/bankai_yamamoto.ogg', loop: true },
+  bankai_kenpachi:    { file: 'assets/audio/bgm/bankai_kenpachi.ogg', loop: true },
+  bankai_rukia:    { file: 'assets/audio/bgm/bankai_rukia.ogg', loop: true },
+  bankai_shunsui:    { file: 'assets/audio/bgm/bankai_shunsui.ogg', loop: true },
+  bankai_urahara:    { file: 'assets/audio/bgm/bankai_urahara.ogg', loop: true },
+  bankai_aizen:    { file: 'assets/audio/bgm/bankai_aizen.ogg', loop: true },
+  bankai_yoruichi:    { file: 'assets/audio/bgm/bankai_yoruichi.ogg', loop: true },
+  bankai_ulquiorra:    { file: 'assets/audio/bgm/bankai_ulquiorra.ogg', loop: true },
+  bankai_uryu:    { file: 'assets/audio/bgm/bankai_uryu.ogg', loop: true },
+  bankai_grimmjow:    { file: 'assets/audio/bgm/bankai_grimmjow.ogg', loop: true },
+  bankai_renji:    { file: 'assets/audio/bgm/bankai_renji.ogg', loop: true },
   victory:      { file: 'assets/audio/bgm/victory.ogg',      loop: false },
   defeat:       { file: 'assets/audio/bgm/defeat.ogg',       loop: false },
 };
@@ -64,6 +78,21 @@ export const SFX_FILES = {
   bankai_fire:   'assets/audio/sfx/bankai_fire.ogg',
   bankai_ice:    'assets/audio/sfx/bankai_ice.ogg',
   bankai_sakura: 'assets/audio/sfx/bankai_sakura.ogg',
+  ult_ichigo_getsuga:   'assets/audio/sfx/ult_ichigo_getsuga.ogg',
+  ult_toshiro_dragon:   'assets/audio/sfx/ult_toshiro_dragon.ogg',
+  ult_toshiro_icegrow:  'assets/audio/sfx/ult_toshiro_icegrow.ogg',
+  ult_toshiro_shatter:  'assets/audio/sfx/ult_toshiro_shatter.ogg',
+  ult_yamamoto_heat:    'assets/audio/sfx/ult_yamamoto_heat.ogg',
+  ult_kenpachi_slam:    'assets/audio/sfx/ult_kenpachi_slam.ogg',
+  ult_rukia_silence:    'assets/audio/sfx/ult_rukia_silence.ogg',
+  ult_shunsui_koto:     'assets/audio/sfx/ult_shunsui_koto.ogg',
+  ult_urahara_stitch:   'assets/audio/sfx/ult_urahara_stitch.ogg',
+  ult_aizen_mirror:     'assets/audio/sfx/ult_aizen_mirror.ogg',
+  ult_yoruichi_thunder: 'assets/audio/sfx/ult_yoruichi_thunder.ogg',
+  ult_ulquiorra_lanza:  'assets/audio/sfx/ult_ulquiorra_lanza.ogg',
+  ult_uryu_reishi:      'assets/audio/sfx/ult_uryu_reishi.ogg',
+  ult_grimmjow_roar:    'assets/audio/sfx/ult_grimmjow_roar.ogg',
+  ult_renji_zabimaru:   'assets/audio/sfx/ult_renji_zabimaru.ogg',
   boss_warning:  'assets/audio/sfx/boss_warning.ogg',
   boss_telegraph:'assets/audio/sfx/boss_telegraph.ogg',
   boss_phase:    'assets/audio/sfx/boss_phase.ogg',
@@ -536,13 +565,9 @@ export class SoundEngine {
     if (this.currentBgmId && !this.savedBgmId) {
       this.savedBgmId = this.currentBgmId;
     }
-    // Check if user custom soundpack has hero-specific bgm/bankai_<heroId> override first
-    if (this.soundpack?.resolveBuffer('bgm', `bankai_${heroId}`)) {
-      BGM_THEMES[`bankai_${heroId}`] = { file: `assets/audio/bgm/bankai_${heroId}.ogg`, loop: true };
-      this.playBgm(`bankai_${heroId}`, 0.45, true);
-    } else {
-      this.playBgm(theme, 0.45, true);
-    }
+    // Custom soundpack bgm/bankai_<heroId> takes priority; otherwise use built-in per-hero Bankai BGM cue!
+    const key = BGM_THEMES[`bankai_${heroId}`] ? `bankai_${heroId}` : theme;
+    this.playBgm(key, 0.45, true);
   }
 
   pushBankaiBgm() { this.pushHeroBankaiBgm('ichigo'); }

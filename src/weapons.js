@@ -287,23 +287,27 @@ export function updateWeaponsSystem(game, dt) {
     }
     // 11. ILLUSION CONFUSE (Aizen / Shunsui mind disruption wave)
     else if (def.behavior === 'illusionConfuse') {
-      const cnt = st.count + Math.floor(bonusProj * 0.5);
+      const cnt = st.count + Math.floor(bonusProj * 0.6) + (ultActive ? 2 : 0);
+      const nearest = game.findNearestEnemy(game.player.x, game.player.y, 700);
+      const baseAng = nearest ? Math.atan2(nearest.y - game.player.y, nearest.x - game.player.x) : (game.player.facingX >= 0 ? 0 : Math.PI);
+      // Visible violet Kyoka Suigetsu sword-release crescent at Aizen's blade
+      game.fx.push({ type: 'slash', x: game.player.x + Math.cos(baseAng) * 26, y: game.player.y + Math.sin(baseAng) * 26, angle: baseAng, len: 68, thick: 7, color: '#e879f9', life: 0.22, maxLife: 0.22 });
       for (let i = 0; i < cnt; i++) {
-        if (game.enemies.length === 0) break;
-        const e = game.enemies[Math.floor(game.rand() * game.enemies.length)];
-        if (!e) break;
-        const rad = st.radius * areaMul;
-        const nearby = game.grid.query(e.x, e.y, rad + 20);
-        for (const t of nearby) {
-          if (t.hp <= 0) continue;
-          if (Math.hypot(t.x - e.x, t.y - e.y) <= rad + t.radius) {
-            applyStatus(game, t, 'confuse', (st.confuse || 2.5) / 2.5);
-            game.damageEnemy(t, dmgVal, w.id, col, e.x, e.y);
-          }
-        }
-        game.fx.push({ type: 'ring', x: e.x, y: e.y, r: 10, maxR: rad, color: col, life: 0.36, maxLife: 0.36 });
+        const spread = cnt > 1 ? ((i / (cnt - 1)) - 0.5) * 0.72 : 0;
+        const a = baseAng + spread;
+        const spd = 610 + (i % 2) * 55;
+        game.projectiles.push({
+          kind: 'kyoka_shard', weaponId: w.id, evo: w.evolved, homing: true,
+          x: game.player.x + Math.cos(a) * 18, y: game.player.y + Math.sin(a) * 18,
+          vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+          angle: a, dmg: dmgVal, pierce: w.evolved ? 4 : 2,
+          radius: (w.evolved ? 18 : 14) * Math.min(1.4, areaMul),
+          color: col, life: 1.55, hitSet: new Set(),
+          confuse: st.confuse || 2.5,
+          mirrorBurstRad: st.radius * areaMul * 0.85,
+        });
       }
-      game.sfx.sakura();
+      game.sfx.playSfx?.('ult_aizen_mirror', { vol: 0.32, maxPoly: 2 });
     }
     // 12. BEAM (High-output Cero / Kido / Quincy instant piercing laser line)
     else if (def.behavior === 'beam') {

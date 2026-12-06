@@ -17,6 +17,7 @@ const MODE_UNLOCK_HINT = {
 
 // BLEACH: SOUL SURVIVORS v2.0 COMPLETE — Main UI Controller
 import { HEROES } from './data/heroes.js';
+import { getUltimateModule, getAllUltimateSpecs } from './ultimates/registry.js';
 import { WEAPONS } from './data/weapons.js';
 import { PASSIVES } from './data/passives.js';
 import { STAGES, BOSSES, DIFFICULTIES, GAME_MODES, PERM_DEFS, TRANSCEND_PERM_DEFS, LIMIT_BREAK_TIERS, AWAKENING_DEFS } from './data/stages.js';
@@ -25,7 +26,8 @@ import { loadAccount, saveAccount, STAGE_ORDER, getStageUnlockDescription, getMo
 import { SoundEngine } from './audio.js';
 import { Game } from './game.js';
 
-let account = loadAccount();
+let activeSession = getActiveSession();
+let account = activeSession ? loadUserAccountData(activeSession.username) : loadAccount();
 const sfx = new SoundEngine(account.settings);
 
 function fmtTime(sec) {
@@ -111,6 +113,9 @@ const codexContent = document.getElementById('codexContent');
 const codexTabWeapons = document.getElementById('codexTabWeapons');
 const codexTabPassives = document.getElementById('codexTabPassives');
 const codexTabBosses = document.getElementById('codexTabBosses');
+const codexTabUltimates = document.getElementById('codexTabUltimates');
+const trainingBar = document.getElementById('trainingBar');
+const trStatsText = document.getElementById('trStatsText');
 const achModal = document.getElementById('achModal');
 const achProgress = document.getElementById('achProgress');
 const achList = document.getElementById('achList');
@@ -129,6 +134,10 @@ let showAllHeroesBeginner = false;
 function persist() {
   const res = saveAccount(account);
   if (!res.ok && settingsToast) settingsToast.textContent = '⚠ 저장 실패 — 설정에서 JSON 백업을 권장합니다.';
+  if (activeSession?.username) {
+    const ures = saveUserAccountData(activeSession.username, account);
+    if (ures.ok) updateAuthButtonUi(ures.lastSavedAt);
+  }
 }
 
 function renderLobby() {
@@ -294,12 +303,30 @@ function renderLobby() {
     <div class="detail-box">
       <strong>고유 패시브 · ${selHero.passiveName}:</strong> ${selHero.passiveDesc}<br>
       <strong style="color:#fca5a5;">${selHero.ultType} (R) · ${selHero.ultName}:</strong> ${selHero.ultDesc}
+      <div style="margin-top:6px;">
+        <button id="btnToggleUltLore" class="btn" style="padding:3px 8px;font-size:10px;">📖 해방 상세 정보</button>
+        <div id="ultLoreDrawer" class="hidden" style="margin-top:6px;padding:6px 8px;background:rgba(15,23,42,0.75);border-radius:6px;font-size:10px;line-height:1.45;color:#cbd5e1;">
+          ${(() => {
+            const spec = getUltimateModule(selHero.id)?.meta;
+            if (!spec) return '';
+            const dur = (10.5 + (stars >= 4 ? 4 : 0) + (account.perm.ultDur || 0) * 0.5).toFixed(1);
+            return `<div><b>해방 이름:</b> ${spec.name} (${spec.ultType})</div>`
+              + `<div><b>공격 특화:</b> ${spec.specialty} · <b>유지시간:</b> ${dur}s</div>`
+              + `<div><b>원작 능력:</b> ${spec.originLore}</div>`
+              + `<div><b>게임 효과:</b> ${spec.gameEffect}</div>`
+              + `<div><b>주요 기술:</b> ${(spec.keySkills || []).join(' / ')}</div>`
+              + `<div><b>피니셔:</b> ${spec.finisherName}</div>`;
+          })()}
+        </div>
+      </div>
     </div>
     <div class="detail-weapons">
       ${heroWeapons.map(w => `<span class="w-pill">${w.icon} ${w.name}</span>`).join('')}
     </div>
     ${!isUnlocked && selHero.unlock ? `<button id="btnUnlockHero" class="btn btn-primary" style="width:100%;">🔓 캐릭터 해금 (${selHero.unlock.text})</button>` : `<div style="font-size:10px;color:#fde68a;">추천 빌드: ${selHero.recommended}</div>`}
   `;
+  const loreBtn = heroDetailPanel.querySelector('#btnToggleUltLore');
+  if (loreBtn) loreBtn.addEventListener('click', () => { heroDetailPanel.querySelector('#ultLoreDrawer')?.classList.toggle('hidden'); });
   const unlockBtn = heroDetailPanel.querySelector('#btnUnlockHero');
   if (unlockBtn && selHero.unlock) {
     const canBuy = account.sp >= selHero.unlock.sp && account.orbs >= selHero.unlock.orbs;
@@ -495,10 +522,118 @@ function renderLobby() {
   if (abNext) abNext.addEventListener('click', () => { account.abyss.selectedFloor = Math.min(account.abyss.maxUnlockedFloor, account.abyss.selectedFloor + 1); persist(); renderLobby(); });
 }
 
+
+const bankaiLabModal = document.getElementById('bankaiLabModal');
+const bankaiLabGrid = document.getElementById('bankaiLabGrid');
+
+function launchBankaiTest(heroId) {
+  const enemyPreset = document.getElementById('labEnemyPreset')?.value || '60';
+  const cinePreset = document.getElementById('labCinePreset')?.value || 'full';
+  const qualPreset = document.getElementById('labQualPreset')?.value || 'high';
+  account.settings.cinematicMode = cinePreset;
+  account.settings.quality = qualPreset;
+  game.cinematics?.applySettings(account.settings);
+  bankaiLabModal?.classList.add('hidden');
+  game.start(null, { heroId, mode: 'training' });
+  const count = enemyPreset === '30' ? 30 : enemyPreset === '60' ? 60 : 12;
+  for (let i = 0; i < count; i++) game.spawnEnemy(false);
+  if (enemyPreset === '60' || enemyPreset === 'boss') game.spawnBoss(false);
+  game.ultUnlocked = true;
+  game.ultCharge = 100;
+  game.triggerBankaiUltimate();
+  ui.updateHud(game);
+}
+
+function renderBankaiLab() {
+  if (!bankaiLabGrid) return;
+  const specs = getAllUltimateSpecs();
+  const cineSel = document.getElementById('labCinePreset');
+  const qualSel = document.getElementById('labQualPreset');
+  if (cineSel) cineSel.value = account.settings.cinematicMode || 'full';
+  if (qualSel) qualSel.value = account.settings.quality || 'high';
+
+  bankaiLabGrid.innerHTML = HEROES.map((h) => {
+    const sp = specs.find(x => x.id === h.id);
+    return `
+      <div style="background:rgba(15,23,42,0.88);border:1px solid ${h.color}66;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <img src="${h.portrait}" alt="${h.name}" style="width:44px;height:44px;border-radius:8px;object-fit:cover;border:1px solid ${h.color};" />
+          <div>
+            <div style="font-weight:800;font-size:13px;color:#fff;">${h.name}</div>
+            <div style="font-size:11px;color:${h.color};font-weight:700;">${sp?.name || h.ultName}</div>
+          </div>
+        </div>
+        <div style="font-size:10px;color:#94a3b8;line-height:1.35;">${sp?.specialty || h.style}<br><span style="color:#fde68a;">피니셔: ${sp?.finisherName || ''}</span></div>
+        <button class="btn btn-cyan lab-launch-btn" data-hero="${h.id}" style="width:100%;padding:5px 8px;font-size:11px;margin-top:auto;">⚡ 만해 즉시 테스트</button>
+      </div>
+    `;
+  }).join('');
+
+  bankaiLabGrid.querySelectorAll('.lab-launch-btn').forEach((btn) => {
+    btn.addEventListener('click', () => launchBankaiTest(btn.getAttribute('data-hero')));
+  });
+}
+
+
+let authMode = 'login';
+const authModal = document.getElementById('authModal');
+const btnAuthModal = document.getElementById('btnAuthModal');
+const authLoggedInBox = document.getElementById('authLoggedInBox');
+const authFormWrap = document.getElementById('authFormWrap');
+const authCurrentUserText = document.getElementById('authCurrentUserText');
+const authLastSavedText = document.getElementById('authLastSavedText');
+const authTabLogin = document.getElementById('authTabLogin');
+const authTabRegister = document.getElementById('authTabRegister');
+const authInputId = document.getElementById('authInputId');
+const authInputPw = document.getElementById('authInputPw');
+const authCarryLabel = document.getElementById('authCarryLabel');
+const authCarryCheck = document.getElementById('authCarryCheck');
+const authMsg = document.getElementById('authMsg');
+const btnAuthSubmit = document.getElementById('btnAuthSubmit');
+const authSavedList = document.getElementById('authSavedList');
+
+function updateAuthButtonUi(savedTs = null) {
+  if (!btnAuthModal) return;
+  if (activeSession?.username) {
+    btnAuthModal.textContent = `👤 ${activeSession.displayName || activeSession.username} · 자동저장`;
+    btnAuthModal.classList.add('btn-cyan');
+    if (authLastSavedText && savedTs) {
+      const d = new Date(savedTs);
+      authLastSavedText.textContent = `최근 자동저장: ${d.toTimeString().slice(0, 8)}`;
+    }
+  } else {
+    btnAuthModal.textContent = '👤 로그인 / 회원가입';
+    btnAuthModal.classList.remove('btn-cyan');
+  }
+}
+
+function renderAuthModal() {
+  if (!authModal) return;
+  if (authMsg) authMsg.textContent = '';
+  const loggedIn = !!activeSession?.username;
+  authLoggedInBox?.classList.toggle('hidden', !loggedIn);
+  authFormWrap?.classList.toggle('hidden', loggedIn);
+  if (loggedIn && authCurrentUserText) {
+    authCurrentUserText.textContent = `${activeSession.displayName || activeSession.username} 님 로그인 중 (자동저장 ON)`;
+  }
+  authTabLogin?.classList.toggle('active', authMode === 'login');
+  authTabRegister?.classList.toggle('active', authMode === 'register');
+  if (authCarryLabel) authCarryLabel.style.display = authMode === 'register' ? 'flex' : 'none';
+  if (btnAuthSubmit) btnAuthSubmit.textContent = authMode === 'login' ? '로그인' : '회원가입 및 자동저장 시작';
+  if (authSavedList) {
+    const users = listRegisteredUsers();
+    authSavedList.textContent = users.length
+      ? `이 기기 등록 계정 (${users.length}): ${users.map(u => u.displayName).join(', ')}`
+      : '등록된 계정이 없습니다. 회원가입 후 언제든 이어할 수 있습니다.';
+  }
+  updateAuthButtonUi();
+}
+
 function renderCodex() {
   codexTabWeapons.classList.toggle('active', activeCodexTab === 'weapons');
   codexTabPassives.classList.toggle('active', activeCodexTab === 'passives');
   codexTabBosses.classList.toggle('active', activeCodexTab === 'bosses');
+  codexTabUltimates?.classList.toggle('active', activeCodexTab === 'ultimates');
 
   const totalItems = Object.keys(WEAPONS).length + Object.keys(PASSIVES).length + Object.keys(BOSSES).length;
   const foundItems = account.codex.weapons.length + account.codex.passives.length + account.codex.bosses.length;
@@ -515,6 +650,12 @@ function renderCodex() {
   } else if (activeCodexTab === 'passives') {
     codexContent.innerHTML = `<table class="codex-table"><thead><tr><th>패시브</th><th>효과</th><th>상태</th></tr></thead><tbody>` +
       Object.values(PASSIVES).map((p) => `<tr><td>${p.icon} ${p.name}</td><td>${p.desc}</td><td>${account.codex.passives.includes(p.id) ? '발견' : '미발견'}</td></tr>`).join('') + `</tbody></table>`;
+  } else if (activeCodexTab === 'ultimates') {
+    codexContent.innerHTML = `<table class="codex-table"><thead><tr><th>캐릭터</th><th>해방 이름</th><th>특화</th><th>주요 기술 / 피니셔</th></tr></thead><tbody>` +
+      getAllUltimateSpecs().map((u) => {
+        const h = HEROES.find(x => x.id === u.id);
+        return `<tr><td style="color:${h?.color || '#fff'};font-weight:800;">${h?.shortName || u.id}</td><td><b>${u.name}</b><br><span style="font-size:10px;color:#94a3b8;">${u.ultType}</span></td><td>${u.specialty}</td><td style="font-size:11px;">${(u.keySkills || []).join(', ')}<br><span style="color:#fde68a;">피니셔: ${u.finisherName}</span></td></tr>`;
+      }).join('') + `</tbody></table>`;
   } else {
     codexContent.innerHTML = `<table class="codex-table"><thead><tr><th>보스</th><th>페이즈</th><th>상태</th></tr></thead><tbody>` +
       Object.values(BOSSES).map((b) => `<tr><td style="color:${b.color};font-weight:800;">${b.name}</td><td>${b.phases}페이즈</td><td>${account.codex.bosses.includes(b.id) ? '처치 완료' : '미처치'}</td></tr>`).join('') + `</tbody></table>`;
@@ -648,12 +789,14 @@ const ui = {
     bossBarWrap.classList.add('hidden');
     bankaiCutin.classList.add('hidden');
     hudPortrait.src = g.hero.portrait;
+    if (trainingBar) trainingBar.classList.toggle('hidden', !g.isTraining);
     ui.updateSpeedButton(g.speedMul);
     ui.updateZoomLabel(g.zoom);
     ui.updateHud(g);
   },
   onReturnLobby: () => {
     hudEl.classList.add('hidden');
+    if (trainingBar) trainingBar.classList.add('hidden');
     pauseModal.classList.add('hidden');
     levelUpModal.classList.add('hidden');
     resultModal.classList.add('hidden');
@@ -808,6 +951,10 @@ const ui = {
     } else {
       bankaiBtn.className = 'bankai-btn locked';
       bankaiBtnText.textContent = Math.floor(g.ultCharge) + '%';
+    if (g.isTraining && trStatsText) {
+      const frozenCnt = (g.enemies || []).filter(e => e.frozenTimer > 0).length;
+      trStatsText.textContent = `궁극기 피해: ${Math.round(g.ultimates?.totalDmgThisCast || 0)} · 빙결: ${frozenCnt} · 적: ${(g.enemies || []).length}`;
+    }
     }
 
     // Multi-boss HUD: track first live boss + show count if multiple!
@@ -857,7 +1004,7 @@ let game = null;
 function bootApp() {
   if (window.__BLEACH_BOOTED__) return;
   window.__BLEACH_BOOTED__ = true;
-  game = new Game(document.getElementById('gameCanvas'), sfx, account, ui);
+  game = window.game = new Game(document.getElementById('gameCanvas'), sfx, account, ui);
   renderLobby();
 
   document.getElementById('btnStartGame').addEventListener('click', () => {
@@ -907,10 +1054,82 @@ function bootApp() {
 
   // Codex, Achievements, Settings
   document.getElementById('btnCodex').addEventListener('click', () => { renderCodex(); codexModal.classList.remove('hidden'); });
+  document.getElementById('btnBankaiLab')?.addEventListener('click', () => { renderBankaiLab(); bankaiLabModal?.classList.remove('hidden'); });
+  document.getElementById('btnCloseBankaiLab')?.addEventListener('click', () => { bankaiLabModal?.classList.add('hidden'); });
+
+  btnAuthModal?.addEventListener('click', () => { renderAuthModal(); authModal?.classList.remove('hidden'); });
+  document.getElementById('btnCloseAuth')?.addEventListener('click', () => authModal?.classList.add('hidden'));
+  authTabLogin?.addEventListener('click', () => { authMode = 'login'; renderAuthModal(); });
+  authTabRegister?.addEventListener('click', () => { authMode = 'register'; renderAuthModal(); });
+  btnAuthSubmit?.addEventListener('click', () => {
+    const idVal = authInputId?.value || '';
+    const pwVal = authInputPw?.value || '';
+    const res = authMode === 'login'
+      ? loginUser(idVal, pwVal)
+      : registerUser(idVal, pwVal, authCarryCheck?.checked ? account : null);
+    if (!res.ok) {
+      if (authMsg) { authMsg.style.color = '#fca5a5'; authMsg.textContent = res.error; }
+      return;
+    }
+    activeSession = { username: res.user.username, displayName: res.user.displayName };
+    account = res.account;
+    if (game) game.account = account;
+    saveAccount(account);
+    if (authInputPw) authInputPw.value = '';
+    if (authMsg) { authMsg.style.color = '#4ade80'; authMsg.textContent = '완료! 자동저장이 활성화되었습니다.'; }
+    renderAuthModal();
+    renderLobby();
+    setTimeout(() => authModal?.classList.add('hidden'), 450);
+  });
+  document.getElementById('btnAuthSaveNow')?.addEventListener('click', () => {
+    persist();
+    renderAuthModal();
+  });
+  document.getElementById('btnAuthLogout')?.addEventListener('click', () => {
+    logoutUser(account);
+    activeSession = null;
+    account = loadAccount();
+    if (game) game.account = account;
+    renderAuthModal();
+    renderLobby();
+  });
+  updateAuthButtonUi();
+  setInterval(() => { if (activeSession?.username) persist(); }, 15000);
+  window.addEventListener('beforeunload', () => { if (activeSession?.username) persist(); });
+
+  document.getElementById('trSwitchHeroBtn')?.addEventListener('click', () => { renderBankaiLab(); bankaiLabModal?.classList.remove('hidden'); });
   document.getElementById('btnCloseCodex').addEventListener('click', () => codexModal.classList.add('hidden'));
   codexTabWeapons.addEventListener('click', () => { activeCodexTab = 'weapons'; renderCodex(); });
   codexTabPassives.addEventListener('click', () => { activeCodexTab = 'passives'; renderCodex(); });
   codexTabBosses.addEventListener('click', () => { activeCodexTab = 'bosses'; renderCodex(); });
+  codexTabUltimates?.addEventListener('click', () => { activeCodexTab = 'ultimates'; renderCodex(); });
+  document.getElementById('btnTrainingMode')?.addEventListener('click', () => {
+    game.start(null, { heroId: account.selectedHero, mode: 'training' });
+  });
+  document.getElementById('trChargeBtn')?.addEventListener('click', () => {
+    game.ultUnlocked = true; game.ultCharge = 100; ui.updateHud(game);
+  });
+  document.getElementById('trWaveBtn')?.addEventListener('click', () => {
+    for (let i = 0; i < 30; i++) game.spawnEnemy(false);
+  });
+  document.getElementById('trBossBtn')?.addEventListener('click', () => {
+    game.spawnBoss(false);
+  });
+  document.getElementById('trQualBtn')?.addEventListener('click', () => {
+    const order = ['low', 'med', 'high', 'ultra'];
+    const cur = account.settings.quality || 'high';
+    account.settings.quality = order[(order.indexOf(cur) + 1) % order.length];
+    persist();
+    document.getElementById('trQualBtn').textContent = `🎨 ${account.settings.quality}`;
+  });
+  document.getElementById('trCineBtn')?.addEventListener('click', () => {
+    const order = ['full', 'short', 'minimal'];
+    const cur = account.settings.cinematicMode || 'full';
+    account.settings.cinematicMode = order[(order.indexOf(cur) + 1) % order.length];
+    game.cinematics?.applySettings(account.settings);
+    persist();
+    document.getElementById('trCineBtn').textContent = `⏩ ${account.settings.cinematicMode}`;
+  });
 
   document.getElementById('btnAchievements').addEventListener('click', () => { renderAchievements(); achModal.classList.remove('hidden'); });
   document.getElementById('btnCloseAch').addEventListener('click', () => achModal.classList.add('hidden'));
@@ -985,7 +1204,7 @@ function bootApp() {
   });
 }
 if (typeof document !== 'undefined' && document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', bootApp);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootApp); else bootApp();
   window.addEventListener('load', bootApp);
 } else {
   bootApp();

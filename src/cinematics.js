@@ -17,14 +17,14 @@ export const HERO_CINEMATICS = {
     finaleName: '진 · 검은 월아천충', bgmCue: 'bankai_ichigo',
     moodBg: 'rgba(18, 4, 8, 0.42)', accent: '#ef4444', secondary: '#111827',
     cutinBg: ['#09090b', '#7f1d1d'], type: 'ichigo_tensa',
-    zoomOut: 0.88,
+    zoomOut: 0.74,
   },
   toshiro: {
     kanji: '卍解', title: '대홍련빙륜환', sub: 'DAIGUREN HYORINMARU',
-    finaleName: '빙천백화장 · 연쇄 파쇄', bgmCue: 'bankai_toshiro',
+    finaleName: '사계빙결 · 거대 균열 파쇄', bgmCue: 'bankai_toshiro',
     moodBg: 'rgba(6, 24, 48, 0.38)', accent: '#38bdf8', secondary: '#e0f2fe',
     cutinBg: ['#082f49', '#0284c7'], type: 'toshiro_hyorinmaru',
-    zoomOut: 0.80,
+    zoomOut: 0.74,
   },
   yamamoto: {
     kanji: '卍解', title: '잔화태도', sub: 'ZANKA NO TACHI',
@@ -34,11 +34,11 @@ export const HERO_CINEMATICS = {
     zoomOut: 0.78,
   },
   kenpachi: {
-    kanji: '卍解', title: '야쇄 · 귀신 해방', sub: 'NOZARASHI BERSERK',
+    kanji: '卍解', title: '고유 만해', sub: 'KENPACHI · BANKAI',
     finaleName: '귀신 양단참', bgmCue: 'bankai_kenpachi',
     moodBg: 'rgba(42, 18, 4, 0.40)', accent: '#f59e0b', secondary: '#dc2626',
     cutinBg: ['#451a03', '#b45309'], type: 'kenpachi_nozarashi',
-    zoomOut: 0.85,
+    zoomOut: 0.74,
   },
   aizen: {
     kanji: '崩玉', title: '경화수월 · 흑관', sub: 'KYOKA SUIGETSU · KUROHITSUGI',
@@ -52,7 +52,7 @@ export const HERO_CINEMATICS = {
     finaleName: '홍희 · 공간 절개 봉합', bgmCue: 'bankai_urahara',
     moodBg: 'rgba(34, 8, 16, 0.38)', accent: '#fb7185', secondary: '#fde047',
     cutinBg: ['#14532d', '#9f1239'], type: 'urahara_benihime',
-    zoomOut: 0.82,
+    zoomOut: 0.74,
   },
   rukia: {
     kanji: '卍解', title: '백하벌', sub: 'HAKKA NO TOGAME',
@@ -62,11 +62,11 @@ export const HERO_CINEMATICS = {
     zoomOut: 0.76,
   },
   yoruichi: {
-    kanji: '瞬閧', title: '뇌신전형', sub: 'SHUNKO · RAIJIN SENKEI',
+    kanji: '瞬閧', title: '순홍 · 뇌수전형', sub: 'SHUNKO · RAIJIN SENKEI',
     finaleName: '흑뢰 · 초고속 연쇄격', bgmCue: 'bankai_yoruichi',
     moodBg: 'rgba(26, 10, 50, 0.38)', accent: '#a855f7', secondary: '#facc15',
     cutinBg: ['#3b0764', '#7e22ce'], type: 'yoruichi_shunko',
-    zoomOut: 0.88,
+    zoomOut: 0.74,
   },
   ulquiorra: {
     kanji: '二階層', title: '세군다 에타파', sub: 'RESURRECCIÓN: SEGUNDA ETAPA',
@@ -76,32 +76,32 @@ export const HERO_CINEMATICS = {
     zoomOut: 0.74,
   },
   uryu: {
-    kanji: '完聖体', title: '멸각사 완정체', sub: 'QUINCY: VOLLSTÄNDIG',
-    finaleName: '리히트 레겐 · 정밀 성광사격', bgmCue: 'bankai_uryu',
+    kanji: '完聖体', title: '완정체 · 안티테제', sub: 'VOLLSTÄNDIG · ANTITHESIS',
+    finaleName: '대형 응축 영자 화살 · 완전 관통', bgmCue: 'bankai_uryu',
     moodBg: 'rgba(6, 24, 46, 0.38)', accent: '#60a5fa', secondary: '#e0f2fe',
     cutinBg: ['#0c4a6e', '#2563eb'], type: 'uryu_vollstandig',
-    zoomOut: 0.80,
+    zoomOut: 0.74,
   },
   shunsui: {
     kanji: '卍解', title: '화천광골 고송심중', sub: 'KATEN KYOKOTSU: KARAMATSU SHINJU',
     finaleName: '종단 · 사절의 실', bgmCue: 'bankai_shunsui',
     moodBg: 'rgba(16, 8, 24, 0.48)', accent: '#f43f5e', secondary: '#94a3b8',
     cutinBg: ['#0f172a', '#881337'], type: 'shunsui_karamatsu',
-    zoomOut: 0.80,
+    zoomOut: 0.74,
   },
   grimmjow: {
     kanji: '帰刃', title: '표왕 판테라', sub: 'GRIND, PANTERA',
     finaleName: '데스가론 · 십자 발톱참', bgmCue: 'bankai_grimmjow',
     moodBg: 'rgba(6, 24, 38, 0.40)', accent: '#06b6d4', secondary: '#cffafe',
     cutinBg: ['#083344', '#0e7490'], type: 'grimmjow_pantera',
-    zoomOut: 0.86,
+    zoomOut: 0.74,
   },
   renji: {
     kanji: '卍解', title: '쌍왕 사미환', sub: 'SOO ZABIMARU',
     finaleName: '사아철포 · 쌍왕 섬멸', bgmCue: 'bankai_renji',
     moodBg: 'rgba(38, 8, 6, 0.40)', accent: '#ef4444', secondary: '#fb923c',
     cutinBg: ['#450a0a', '#b91c1c'], type: 'renji_zabimaru',
-    zoomOut: 0.84,
+    zoomOut: 0.74,
   },
 };
 
@@ -650,53 +650,110 @@ export class CinematicManager {
           }
         }
       }
-    } else if (this.heroId === 'toshiro') {
-      // Spreading floor ice crystals + twin ice wings
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-      ctx.lineWidth = 2;
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(px + side * 12, py - 4);
-        ctx.lineTo(px + side * 62, py - 38 + Math.sin(t * 7) * 5);
-        ctx.lineTo(px + side * 46, py + 14);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
     } else if (this.heroId === 'uryu') {
       // Giant Quincy Pentacle on arena floor
-      const R = 135;
+      const R = 140;
       ctx.strokeStyle = 'rgba(96, 165, 250, 0.68)';
       ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(px, py, R, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(px, py, R, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath();
       for (let i = 0; i < 5; i++) {
         const a = t * 0.8 + (i * 4 * Math.PI) / 5;
         const x = px + Math.cos(a) * R, y = py + Math.sin(a) * R;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
-      ctx.closePath();
-      ctx.stroke();
-    } else if (this.heroId === 'aizen' && game?.aizenDecoy) {
-      // Glowing purple illusion decoy attracting enemies
-      ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
-      ctx.fillStyle = 'rgba(139, 92, 246, 0.25)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(game.aizenDecoy.x, game.aizenDecoy.y, 26 + Math.sin(t * 6) * 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (this.heroId === 'shunsui') {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
-      ctx.beginPath();
-      ctx.ellipse(px, py + 16, 125 + Math.sin(t * 3) * 10, 52, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      ctx.closePath(); ctx.stroke();
+    }
+    if (this.heroId !== 'byakuya' && (this.phase === 'declaration' || this.phase === 'transformation')) {
+      const p = Math.min(1, this.phaseTime / Math.max(0.1, this.phase === 'declaration' ? this.declDur : this.transDur));
+      const ease = 1 - Math.pow(1 - p, 3);
+      ctx.save();
+      if (this.heroId === 'ichigo') {
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.28 * (1 - p * 0.4)})`;
+        ctx.fillRect(px - 68 * ease, py - 520, 136 * ease, 560);
+        ctx.fillStyle = 'rgba(17, 24, 39, 0.75)';
+        ctx.fillRect(px - 34 * ease, py - 520, 68 * ease, 560);
+      } else if (this.heroId === 'toshiro') {
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4 + t * 0.4;
+          const r = 110 + ease * 150;
+          const ix = px + Math.cos(a) * r, iy = py + Math.sin(a) * r;
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.65)';
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(ix - 16, iy + 10); ctx.lineTo(ix, iy - 130 * ease); ctx.lineTo(ix + 16, iy + 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+      } else if (this.heroId === 'yamamoto') {
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.35)';
+        ctx.fillRect(px - 80 * ease, py - 540, 160 * ease, 580);
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3;
+          ctx.strokeStyle = '#f97316'; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a) * 320 * ease, py + Math.sin(a) * 320 * ease); ctx.stroke();
+        }
+      } else if (this.heroId === 'kenpachi') {
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.25)';
+        ctx.beginPath(); ctx.arc(px, py - 40, 180 * ease, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 5;
+        ctx.stroke();
+      } else if (this.heroId === 'rukia') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.beginPath(); ctx.arc(px, py, 360 * ease, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 4; ctx.stroke();
+      } else if (this.heroId === 'shunsui') {
+        ctx.fillStyle = 'rgba(9, 9, 11, 0.85)';
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < 4; i++) {
+            const tx = px + side * (120 + i * 75);
+            ctx.fillRect(tx - 12, py - 240 * ease, 24, 260 * ease);
+          }
+        }
+      } else if (this.heroId === 'aizen') {
+        // Phase 1/2: Kyoka Suigetsu mirror fractures + Hogyoku violet-white pillar + twin hexagonal seals
+        ctx.fillStyle = `rgba(168, 85, 247, ${0.26 * (1 - p * 0.35)})`;
+        ctx.fillRect(px - 72 * ease, py - 540, 144 * ease, 580);
+        ctx.fillStyle = 'rgba(245, 208, 254, 0.42)';
+        ctx.fillRect(px - 22 * ease, py - 540, 44 * ease, 580);
+        ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.arc(px, py, 160 * ease, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#c084fc'; ctx.fillStyle = 'rgba(192, 132, 252, 0.38)'; ctx.lineWidth = 2.5;
+        for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI * 2) / 16 + ease * 0.45;
+          const r = 75 + ease * 250;
+          ctx.beginPath();
+          ctx.moveTo(px + Math.cos(a) * r, py + Math.sin(a) * r);
+          ctx.lineTo(px + Math.cos(a + 0.12) * (r + 65), py + Math.sin(a + 0.12) * (r + 65));
+          ctx.lineTo(px + Math.cos(a - 0.09) * (r + 45), py + Math.sin(a - 0.09) * (r + 45));
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+      } else if (this.heroId === 'yoruichi') {
+        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 5;
+        for (let i = -2; i <= 2; i++) {
+          const lx = px + i * 95;
+          ctx.beginPath(); ctx.moveTo(lx, py - 420); ctx.lineTo(lx + 18, py - 200); ctx.lineTo(lx - 14, py - 80); ctx.lineTo(lx, py + 20); ctx.stroke();
+        }
+      } else if (this.heroId === 'ulquiorra') {
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.25)'; ctx.strokeStyle = '#10b981'; ctx.lineWidth = 3;
+        for (const side of [-1, 1]) {
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px + side * 220 * ease, py - 180 * ease, px + side * 280 * ease, py + 40); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+      } else if (this.heroId === 'uryu') {
+        ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(px, py - 40, 160 * ease, 0, Math.PI * 2); ctx.stroke();
+      } else if (this.heroId === 'grimmjow') {
+        ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 6;
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3 + ease;
+          ctx.beginPath(); ctx.arc(px, py, 90 + ease * 180, a - 0.3, a + 0.3); ctx.stroke();
+        }
+      } else if (this.heroId === 'renji') {
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.arc(px, py, 160 * ease, -0.8, 0.8); ctx.stroke();
+        ctx.beginPath(); ctx.arc(px, py, 160 * ease, Math.PI - 0.8, Math.PI + 0.8); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (game?.ultimates?.drawWorldLayer) {
+      game.ultimates.drawWorldLayer(ctx);
     }
 
     // Hero-specific Finisher World Visual
@@ -730,6 +787,65 @@ export class CinematicManager {
         ctx.fill();
         ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 4; ctx.stroke();
         ctx.restore();
+      } else if (fv.kind === 'giant_getsuga') {
+        ctx.translate(fv.x, fv.y);
+        ctx.rotate(fv.ang);
+        const prog = Math.min(1, fv.t * 3.2);
+        const dist = fv.len * prog;
+        ctx.strokeStyle = '#111827'; ctx.lineWidth = 26;
+        ctx.beginPath(); ctx.arc(dist - 40, 0, fv.halfW, -1.1, 1.1); ctx.stroke();
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.arc(dist - 40, 0, fv.halfW, -1.1, 1.1); ctx.stroke();
+      } else if (fv.kind === 'shikai_hyoketsu') {
+        ctx.translate(fv.x, fv.y);
+        ctx.rotate(fv.ang);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+        ctx.fillRect(0, -fv.halfW, fv.len, fv.halfW * 2);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(fv.len * 0.35, -30); ctx.lineTo(fv.len * 0.7, 25); ctx.lineTo(fv.len, 0); ctx.stroke();
+      } else if (fv.kind === 'tenchi_kaijin') {
+        ctx.translate(fv.x, fv.y);
+        ctx.rotate(fv.ang);
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.65)';
+        ctx.fillRect(0, -fv.halfW * 0.4, fv.len, fv.halfW * 0.8);
+        ctx.strokeStyle = '#f97316'; ctx.lineWidth = 6;
+        ctx.strokeRect(0, -fv.halfW * 0.4, fv.len, fv.halfW * 0.8);
+      } else if (fv.kind === 'kenpachi_slam') {
+        ctx.translate(fv.x, fv.y);
+        ctx.rotate(fv.ang);
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.42)';
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, fv.r, -1.25, 1.25); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 5; ctx.stroke();
+      } else if (fv.kind === 'absolute_zero_wave') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.beginPath(); ctx.arc(fv.x, fv.y, fv.r * Math.min(1, fv.t * 3.5), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 4; ctx.stroke();
+      } else if (fv.kind === 'shunsui_threads' && fv.pts) {
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+        for (const p of fv.pts) {
+          ctx.beginPath(); ctx.moveTo(fv.x, fv.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+        }
+      } else if (fv.kind === 'benihime_seams' && fv.pts) {
+        for (const p of fv.pts) {
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.ang);
+          ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 7;
+          ctx.beginPath(); ctx.moveTo(-p.len, 0); ctx.lineTo(p.len, 0); ctx.stroke();
+          ctx.restore();
+        }
+      } else if (fv.kind === 'giant_quincy_arrow') {
+        ctx.translate(fv.x, fv.y); ctx.rotate(fv.ang);
+        ctx.fillStyle = '#e0f2fe'; ctx.fillRect(0, -14, fv.len, 28);
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 5; ctx.strokeRect(0, -14, fv.len, 28);
+      } else if (fv.kind === 'desgarron') {
+        ctx.translate(fv.x, fv.y); ctx.rotate(fv.ang);
+        ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 10;
+        for (let i = -2; i <= 2; i++) {
+          ctx.beginPath(); ctx.moveTo(0, i * 38); ctx.lineTo(fv.len, i * 52); ctx.stroke();
+        }
+      } else if (fv.kind === 'zaga_teppo') {
+        ctx.translate(fv.x, fv.y); ctx.rotate(fv.ang);
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.72)'; ctx.fillRect(0, -fv.halfW * 0.5, fv.len, fv.halfW);
+        ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 4; ctx.strokeRect(0, -fv.halfW * 0.5, fv.len, fv.halfW);
       } else if (fv.kind === 'corridor') {
         ctx.translate(fv.x, fv.y);
         ctx.rotate(fv.ang);
@@ -744,11 +860,25 @@ export class CinematicManager {
         ctx.arc(fv.tx, fv.ty, fv.r * Math.min(1, fv.t * 4), 0, Math.PI * 2);
         ctx.fill();
       } else if (fv.kind === 'kurohitsugi') {
-        ctx.fillStyle = 'rgba(18, 6, 36, 0.85)';
-        ctx.strokeStyle = '#c084fc';
-        ctx.lineWidth = 3;
-        ctx.fillRect(fv.tx - 90, fv.ty - 160, 180, 260);
-        ctx.strokeRect(fv.tx - 90, fv.ty - 160, 180, 260);
+        // Colossal Perspective 3D Full-Incantation Kurohitsugi Finisher + 12 Piercing Gravity Spears!
+        const w = 240, h = 340 * Math.min(1, fv.t * 3.8 + 0.3);
+        const dx = 68, dy = 38;
+        const lx = fv.tx - w * 0.5, by = fv.ty + 90, ty = by - h;
+        ctx.fillStyle = 'rgba(10, 3, 24, 0.94)';
+        ctx.beginPath(); ctx.moveTo(lx + w, ty); ctx.lineTo(lx + w + dx, ty - dy); ctx.lineTo(lx + w + dx, by - dy); ctx.lineTo(lx + w, by); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.fillStyle = 'rgba(42, 12, 78, 0.94)';
+        ctx.beginPath(); ctx.moveTo(lx, ty); ctx.lineTo(lx + dx, ty - dy); ctx.lineTo(lx + w + dx, ty - dy); ctx.lineTo(lx + w, ty); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#f0abfc'; ctx.stroke();
+        ctx.fillStyle = 'rgba(16, 4, 34, 0.96)';
+        ctx.fillRect(lx, ty, w, h);
+        ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 4; ctx.strokeRect(lx, ty, w, h);
+        // 12 Piercing gravity spears
+        ctx.strokeStyle = '#f5d0fe'; ctx.lineWidth = 3.5;
+        for (let i = 0; i < 6; i++) {
+          const sy = ty + (h * (i + 0.5)) / 6;
+          ctx.beginPath(); ctx.moveTo(lx - 55, sy - 14); ctx.lineTo(lx + w + dx + 55, sy + 14); ctx.stroke();
+        }
       } else if (fv.kind === 'chain' && fv.pts?.length > 1) {
         ctx.strokeStyle = '#facc15';
         ctx.lineWidth = 4;
@@ -771,7 +901,10 @@ export class CinematicManager {
     ctx.fillRect(0, 0, w, h);
 
     // Screen atmosphere particles (for Byakuya, only after Phase 3 shatter begins!)
-    const showScreenParticles = this.heroId !== 'byakuya' || this.phase === 'shatter' || this.phase === 'combat' || this.phase === 'finale';
+    const ultElapsedSec = game ? Math.max(0, (game.ultMaxTimer || 10.5) - (game.ultTimer || 0)) : this.totalTime;
+    const aizenParticlesDone = (this.heroId === 'aizen' && ultElapsedSec >= 3.0);
+    if (aizenParticlesDone) this.webgl?.clear?.();
+    const showScreenParticles = !aizenParticlesDone && (this.heroId !== 'byakuya' || this.phase === 'shatter' || this.phase === 'combat' || this.phase === 'finale');
     if (!this.webglReady && typeof document !== 'undefined') {
       this.webglReady = true;
       this.webgl.init(document.getElementById?.('app') || document.body);
@@ -806,13 +939,22 @@ export class CinematicManager {
       ctx.globalAlpha = 1;
     }
 
-    // Shunsui Theatrical Act Banner
-    if (this.heroId === 'shunsui' && this.phase === 'combat') {
-      const actNames = ['', '제1단 · 주저분담', '제2단 · 참괴의 욕', '제3단 · 단어연', '종단 · 사절의 실'];
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
-      ctx.font = '900 16px "Noto Sans KR", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(actNames[this.shunsuiAct] || '', w / 2, h * 0.19);
+    // Environmental screen effects per hero
+    if (this.heroId === 'rukia' && this.phase !== 'declaration') {
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.22)';
+      ctx.fillRect(0, 0, w, h);
+    } else if (this.heroId === 'yamamoto' && this.phase !== 'declaration') {
+      ctx.fillStyle = `rgba(251, 146, 60, ${0.10 + Math.sin(this.totalTime * 12) * 0.04})`;
+      ctx.fillRect(0, 0, w, h);
+    } else if (this.heroId === 'toshiro' && this.phase !== 'declaration') {
+      ctx.fillStyle = 'rgba(8, 47, 73, 0.20)';
+      ctx.fillRect(0, 0, w, h);
+    } else if (this.heroId === 'ulquiorra' && this.phase !== 'declaration') {
+      ctx.fillStyle = 'rgba(2, 16, 12, 0.28)';
+      ctx.fillRect(0, 0, w, h);
+    }
+    if (game?.ultimates?.drawOverlay) {
+      game.ultimates.drawOverlay(ctx, w, h);
     }
 
     // Phase 1 Declaration: Diagonal Anime Portrait Cut-In

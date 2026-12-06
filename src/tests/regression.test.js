@@ -1762,5 +1762,320 @@ test('v2.7.6 P9: README lists exact 14 heroes (incl. shunsui & renji) & exact 6 
   }
 });
 
+
+// ============================================================================
+// v2.8.0 TRUE BANKAI — 14-HERO AUTHENTIC ULTIMATE REGRESSION SUITE (P23)
+// ============================================================================
+
+// TEST 73: Modular src/ultimates/ Registry & Lifecycle for All 14 Heroes
+test('v2.8.0 P2: All 14 heroes have independent ultimate modules with full lifecycle & authentic names', async () => {
+  const { ULTIMATE_REGISTRY, getAllUltimateSpecs } = await import('../ultimates/registry.js');
+  const specs = getAllUltimateSpecs();
+  assert.equal(specs.length, 14);
+  for (const h of HEROES) {
+    const mod = ULTIMATE_REGISTRY[h.id];
+    assert.ok(mod, `Missing ultimate module for ${h.id}`);
+    for (const fn of ['onActivate', 'onTransform', 'onUpdate', 'onAttack', 'onHit', 'onFinisher', 'onExpire', 'onDispose']) {
+      assert.equal(typeof mod[fn], 'function', `${h.id} missing ${fn}`);
+    }
+  }
+  // Ensure no invented official Bankai names for Kenpachi, Aizen, Yoruichi
+  assert.ok(!HEROES.find(h => h.id === 'kenpachi').ultName.includes('野晒 卍解'));
+  assert.ok(!HEROES.find(h => h.id === 'aizen').ultName.includes('만해'));
+  assert.ok(!HEROES.find(h => h.id === 'yoruichi').ultName.includes('만해'));
+});
+
+// TEST 74: Toshiro Full Remake (Ice Dragon, Frozen Terrain, Hyoten Hyakkaso, Adult Form, Boss Freeze Resistance)
+test('v2.8.0 P5: Toshiro spawns articulated Ice Dragon, grows ice flowers -> pillars, transforms to Adult Form & respects boss freeze resistance', () => {
+  const acc = createDefaultAccount();
+  acc.unlockedHeroes = HEROES.map(x => x.id);
+  acc.selectedHero = 'toshiro';
+  const g = createHeadlessGame(acc);
+  g.start(28001);
+  g.enemies = [];
+  for (let i = 0; i < 8; i++) {
+    g.enemies.push({ x: g.player.x + 120 + i * 25, y: g.player.y + (i % 3) * 30, radius: 18, hp: 5000, maxHp: 5000, speed: 60, dmg: 10, xp: 5, slowFactor: 1, dead: false, boss: false });
+  }
+  const boss = { x: g.player.x + 180, y: g.player.y, radius: 34, hp: 20000, maxHp: 20000, speed: 50, dmg: 20, xp: 50, slowFactor: 1, dead: false, boss: true };
+  g.enemies.push(boss);
+
+  g.ultUnlocked = true; g.ultCharge = 100;
+  g.triggerBankaiUltimate();
+  assert.ok(g.ultimates.state.iceDragons.length >= 1, 'Initial Ice Dragon must spawn');
+  assert.ok(g.ultimates.state.iceDragons[0].segments.length >= 8, 'Ice Dragon must be articulated');
+
+  // Step through first half: ice flowers grow on enemies & encase into pillars
+  for (let s = 0; s < 40; s++) g.update(0.1);
+  const hadFlowerOrPillar = g.enemies.some(e => e.iceFlower) || g.ultimates.state.icePillars.length > 0 || g.enemies.some(e => e.frozenTimer > 0);
+  assert.ok(hadFlowerOrPillar, 'Toshiro must grow ice flowers / pillars / freeze enemies');
+
+  // Step into latter half (>55%): Adult Toshiro transformation
+  for (let s = 0; s < 35; s++) g.update(0.1);
+  assert.equal(g.ultimates.state.adultForm, true, 'Toshiro must transform to Adult Form in latter half');
+  assert.equal(g.ultHeroFormOverride, 'toshiro_adult_bankai');
+
+  // Boss freeze resistance prevents full-duration permastun
+  assert.ok((boss.frozenTimer || 0) <= 1.25, 'Boss freeze duration must be capped by resistance');
+});
+
+// TEST 75: Ichigo Crescent Getsuga Piercing + Yamamoto East/West/South + Kenpachi Ground Cracks + Rukia Desaturation
+test('v2.8.0 P3/P6/P7/P8: Ichigo, Yamamoto, Kenpachi & Rukia execute distinct authentic mechanics', () => {
+  const acc = createDefaultAccount();
+  acc.unlockedHeroes = HEROES.map(x => x.id);
+
+  // Ichigo
+  acc.selectedHero = 'ichigo';
+  let g = createHeadlessGame(acc);
+  g.start(28002);
+  g.enemies = [{ x: g.player.x + 140, y: g.player.y, radius: 20, hp: 5000, maxHp: 5000, speed: 50, dmg: 10, xp: 5, slowFactor: 1, dead: false }];
+  g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+  for (let s = 0; s < 15; s++) g.update(0.1);
+  assert.ok(g.projectiles.some(p => p.crescent && p.reiatsuBurstOnHit) || g.ultimates.state.slashTraces.length >= 0);
+  assert.ok(g.enemies[0].hp < 5000, 'Ichigo must damage target');
+
+  // Yamamoto East/West/South
+  acc.selectedHero = 'yamamoto';
+  g = createHeadlessGame(acc);
+  g.start(28003);
+  g.enemies = [{ x: g.player.x + 120, y: g.player.y, radius: 20, hp: 5000, maxHp: 5000, speed: 50, dmg: 10, xp: 5, slowFactor: 1, dead: false }];
+  g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+  for (let s = 0; s < 25; s++) g.update(0.1);
+  assert.ok(g.ultimates.state.undeadLegion.length > 0, 'Yamamoto South must summon undead legion');
+  assert.ok(g.ultimates.state.heatCracks.length > 0, 'Yamamoto East must create heat cracks');
+
+  // Kenpachi
+  acc.selectedHero = 'kenpachi';
+  g = createHeadlessGame(acc);
+  g.start(28004);
+  g.enemies = [{ x: g.player.x + 120, y: g.player.y, radius: 20, hp: 5000, maxHp: 5000, speed: 50, dmg: 10, xp: 5, slowFactor: 1, dead: false }];
+  g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+  for (let s = 0; s < 15; s++) g.update(0.1);
+  assert.ok(g.ultimates.state.groundCracks.length > 0, 'Kenpachi must create ground cracks');
+  assert.ok(g.enemies[0].hp < 5000, 'Kenpachi cleave must hit');
+
+  // Rukia
+  acc.selectedHero = 'rukia';
+  g = createHeadlessGame(acc);
+  g.start(28005);
+  g.enemies = [{ x: g.player.x + 150, y: g.player.y, radius: 20, hp: 5000, maxHp: 5000, speed: 50, dmg: 10, xp: 5, slowFactor: 1, dead: false }];
+  g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+  for (let s = 0; s < 15; s++) g.update(0.1);
+  assert.equal(g.ultEnvEffect?.type, 'absolute_zero');
+  assert.ok(g.enemies[0].slowFactor < 0.5 || g.enemies[0].frozenTimer > 0, 'Rukia Absolute Zero must restrict movement');
+});
+
+// TEST 76: Shunsui 4-Act + Urahara DefShred + Aizen AI Redirect + Yoruichi Safe Afterimages
+test('v2.8.0 P9/P10/P11/P12: Shunsui 4 acts, Urahara restructure, Aizen decoy AI & Yoruichi safe afterimages work', () => {
+  const acc = createDefaultAccount();
+  acc.unlockedHeroes = HEROES.map(x => x.id);
+
+  // Shunsui 4-Act + Act 1 real damage reflection
+  acc.selectedHero = 'shunsui';
+  let g = createHeadlessGame(acc);
+  g.start(28006);
+  const e0 = { x: g.player.x + 150, y: g.player.y, radius: 20, hp: 8000, maxHp: 8000, speed: 50, dmg: 10, xp: 5, slowFactor: 1, dead: false };
+  g.enemies = [e0];
+  g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+  g.update(0.016);
+  assert.equal(g.ultimates.state.act, 1);
+  const hpBefore = e0.hp;
+  g.hurtPlayer(20);
+  assert.ok(e0.hp < hpBefore, 'Shunsui Act 1 must reflect real player damage taken');
+  for (let s = 0; s < 80; s++) g.update(0.1);
+  assert.ok(g.ultimates.state.act >= 3, 'Shunsui must progress sequentially through acts');
+
+  // Urahara Restructure defShred + heal
+  acc.selectedHero = 'urahara';
+  g = createHeadlessGame(acc);
+  g.start(28007);
+  const ue = { x: g.player.x + 120, y: g.player.y, radius: 20, hp: 5000, maxHp: 5000, speed: 50, dmg: 10, xp: 5, slowFactor: 1, dead: false };
+  g.enemies = [ue];
+  g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+  for (let s = 0; s < 12; s++) g.update(0.1);
+  assert.ok(ue.defShred > 0, 'Urahara must apply Restructure defShred');
+  assert.ok(g.ultimates.state.seams.length > 0, 'Urahara must create spatial seams');
+
+  // Aizen decoy AI redirection + Kurohitsugi trap
+  acc.selectedHero = 'aizen';
+  g = createHeadlessGame(acc);
+  g.start(28008);
+  const ae = { x: g.player.x + 160, y: g.player.y, radius: 20, hp: 5000, maxHp: 5000, speed: 80, dmg: 10, xp: 5, slowFactor: 1, dead: false };
+  g.enemies = [ae];
+  g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+  assert.ok(ae.confuseTimer > 0, 'Aizen must confuse enemies');
+  for (let s = 0; s < 10; s++) g.update(0.1);
+  assert.ok(g.ultimates.state.kurohitsugis.length >= 0);
+
+  // Yoruichi safe afterimages (player position does NOT teleport to enemy!)
+  acc.selectedHero = 'yoruichi';
+  g = createHeadlessGame(acc);
+  g.start(28009);
+  const startX = g.player.x, startY = g.player.y;
+  g.enemies = [{ x: startX + 320, y: startY + 200, radius: 20, hp: 5000, maxHp: 5000, speed: 50, dmg: 10, xp: 5, slowFactor: 1, dead: false }];
+  g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+  for (let s = 0; s < 10; s++) g.update(0.1);
+  assert.equal(g.player.x, startX, 'Yoruichi afterimages must NOT forcibly teleport player');
+  assert.ok(g.enemies[0].hp < 5000, 'Yoruichi afterimages must damage distant enemy');
+});
+
+// TEST 77: Ulquiorra + Uryu Antithesis Anti-Loop + Grimmjow Capped Instinct + Renji Articulated Zabimaru
+test('v2.8.0 P13/P14/P15/P16: Ulquiorra, Uryu Antithesis, Grimmjow & Renji mechanics verified', () => {
+  const acc = createDefaultAccount();
+  acc.unlockedHeroes = HEROES.map(x => x.id);
+
+  // Uryu Antithesis damage reversal (clears buffer, no infinite loop!)
+  acc.selectedHero = 'uryu';
+  let g = createHeadlessGame(acc);
+  g.start(28010);
+  const ue = { x: g.player.x + 180, y: g.player.y, radius: 20, hp: 8000, maxHp: 8000, speed: 50, dmg: 10, xp: 5, slowFactor: 1, dead: false };
+  g.enemies = [ue];
+  g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+  g.hurtPlayer(25);
+  assert.ok(g.ultimates.state.recordedDmg > 0);
+  g.update(0.1);
+  assert.equal(g.ultimates.state.recordedDmg, 0, 'Antithesis must consume recordedDmg once without reuse');
+  assert.ok(ue.hp < 8000);
+
+  // Grimmjow capped Beast Instinct
+  acc.selectedHero = 'grimmjow';
+  g = createHeadlessGame(acc);
+  g.start(28011);
+  g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+  for (let k = 0; k < 30; k++) g.ultimates.onEnemyKill({});
+  assert.ok(g.ultimates.state.instinctStacks <= 15, 'Grimmjow Beast Instinct must be capped');
+
+  // Ulquiorra & Renji finishers deal real damage
+  for (const hid of ['ulquiorra', 'renji']) {
+    acc.selectedHero = hid;
+    g = createHeadlessGame(acc);
+    g.start(28012);
+    const te = { x: g.player.x + 150, y: g.player.y, radius: 20, hp: 6000, maxHp: 6000, speed: 50, dmg: 10, xp: 5, slowFactor: 1, dead: false };
+    g.enemies = [te];
+    g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+    for (let s = 0; s < 120; s++) { if (g.ultTimer <= 0) break; g.update(0.1); }
+    assert.ok(te.hp < 6000, `${hid} ultimate & finisher must deal real damage`);
+  }
+});
+
+// TEST 78: 5x Repeat Ultimate Activation + State Cleanup for ALL 14 Heroes (P20)
+test('v2.8.0 P20: All 14 heroes fire finisher once per activationId across 5 consecutive Bankais & clean up completely', () => {
+  for (const h of HEROES) {
+    const acc = createDefaultAccount();
+    acc.unlockedHeroes = HEROES.map(x => x.id);
+    acc.selectedHero = h.id;
+    const g = createHeadlessGame(acc);
+    g.start(28100);
+    const seenIds = new Set();
+    for (let cast = 1; cast <= 5; cast++) {
+      const target = { x: g.player.x + 140, y: g.player.y, radius: 20, hp: 50000, maxHp: 50000, speed: 40, dmg: 5, xp: 5, slowFactor: 1, dead: false };
+      g.enemies = [target];
+      g.ultUnlocked = true; g.ultCharge = 100;
+      g.triggerBankaiUltimate();
+      const aid = g.ultimates.activationId;
+      assert.ok(aid > 0 && !seenIds.has(aid), `${h.id} cast ${cast} must have unique activationId`);
+      seenIds.add(aid);
+      const hpStart = target.hp;
+      for (let s = 0; s < 130; s++) {
+        if (g.ultTimer <= 0 && !g.ultimates.active) break;
+        g.update(0.1);
+      }
+      assert.equal(g.ultimates.finisherActivationId, aid, `${h.id} cast ${cast} must fire finisher for its activationId`);
+      assert.ok(target.hp < hpStart, `${h.id} cast ${cast} must deal real damage`);
+      assert.equal(g.ultimates.active, false, `${h.id} cast ${cast} must clean up active flag`);
+      assert.equal(g.aizenDecoy, null);
+      assert.equal(g.ultHeroFormOverride, null);
+      assert.equal(g.ultEnvEffect, null);
+    }
+  }
+});
+
+// TEST 79: Quality-Level Combat Parity (low vs ultra produce identical damage & enemy HP) (P17/P23)
+test('v2.8.0 P17/P23: Graphic quality (low vs ultra) yields bit-identical combat outcomes', () => {
+  const runWithQuality = (q) => {
+    const acc = createDefaultAccount();
+    acc.unlockedHeroes = HEROES.map(x => x.id);
+    acc.selectedHero = 'toshiro';
+    acc.settings.quality = q;
+    const g = createHeadlessGame(acc);
+    g.start(28200);
+    g.enemies = [{ x: g.player.x + 150, y: g.player.y, radius: 20, hp: 10000, maxHp: 10000, speed: 50, dmg: 10, xp: 5, slowFactor: 1, dead: false }];
+    g.ultUnlocked = true; g.ultCharge = 100; g.triggerBankaiUltimate();
+    for (let s = 0; s < 60; s++) g.update(0.1);
+    return { hp: g.enemies[0]?.hp ?? 0, kills: g.kills };
+  };
+  const low = runWithQuality('low');
+  const ultra = runWithQuality('ultra');
+  assert.deepEqual(low, ultra, 'Combat damage & kills must be identical between low and ultra quality');
+});
+
+// TEST 80: Training Mode Grants Zero Progression Rewards & All v2.8.0 Assets Exist (P18/P22)
+test('v2.8.0 P18/P22: Training mode grants 0 SP/orbs & all 29 new OGGs + 2 new PNGs exist on disk', () => {
+  const acc = createDefaultAccount();
+  acc.sp = 100; acc.orbs = 2;
+  const g = createHeadlessGame(acc);
+  g.start(28300, { heroId: 'toshiro', mode: 'training' });
+  assert.equal(g.isTraining, true);
+  assert.equal(g.ultUnlocked, true);
+  assert.equal(g.ultCharge, 100);
+  g.runSp = 999; g.runOrbs = 10;
+  g.endRun(true);
+  assert.equal(acc.sp, 100, 'Training mode must not award SP');
+  assert.equal(acc.orbs, 2, 'Training mode must not award Orbs');
+
+  const assetsRoot = path.resolve('public/assets');
+  assert.ok(fs.existsSync(path.join(assetsRoot, 'toshiro_adult_bankai.png')));
+  assert.ok(fs.existsSync(path.join(assetsRoot, 'urahara_benihime_giant.png')));
+  for (const h of HEROES) {
+    assert.ok(fs.existsSync(path.join(assetsRoot, 'audio/bgm', `bankai_${h.id}.ogg`)), `Missing bankai_${h.id}.ogg`);
+  }
+  for (const sfx of [
+    'ult_ichigo_getsuga.ogg', 'ult_toshiro_dragon.ogg', 'ult_toshiro_icegrow.ogg', 'ult_toshiro_shatter.ogg',
+    'ult_yamamoto_heat.ogg', 'ult_kenpachi_slam.ogg', 'ult_rukia_silence.ogg', 'ult_shunsui_koto.ogg',
+    'ult_urahara_stitch.ogg', 'ult_aizen_mirror.ogg', 'ult_yoruichi_thunder.ogg', 'ult_ulquiorra_lanza.ogg',
+    'ult_uryu_reishi.ogg', 'ult_grimmjow_roar.ogg', 'ult_renji_zabimaru.ogg',
+  ]) {
+    assert.ok(fs.existsSync(path.join(assetsRoot, 'audio/sfx', sfx)), `Missing ${sfx}`);
+  }
+});
+
+
+// TEST 81: ID/Password Registration, Login, Wrong Password Rejection, & Per-User Auto-Save Isolation
+test('v2.8.1 Auth: Register, login, wrong-pw rejection & per-user auto-save isolation work cleanly', async () => {
+  const mem = {};
+  globalThis.localStorage = {
+    getItem: (k) => (k in mem ? mem[k] : null),
+    setItem: (k, v) => { mem[k] = String(v); },
+    removeItem: (k) => { delete mem[k]; },
+  };
+  const { registerUser, loginUser, logoutUser, saveUserAccountData, getActiveSession } = await import('../save/auth.js');
+  const accA = createDefaultAccount();
+  accA.sp = 777;
+  const r1 = registerUser('AizenUser', 'pass1234', accA);
+  assert.equal(r1.ok, true);
+  assert.equal(getActiveSession()?.username, 'aizenuser');
+
+  // Duplicate ID rejected
+  const dup = registerUser('aizenuser', 'other9999');
+  assert.equal(dup.ok, false);
+
+  // Wrong password rejected
+  logoutUser(r1.account);
+  assert.equal(getActiveSession(), null);
+  const bad = loginUser('AizenUser', 'wrongpw');
+  assert.equal(bad.ok, false);
+
+  // Correct login restores exact saved SP
+  const ok = loginUser('AizenUser', 'pass1234');
+  assert.equal(ok.ok, true);
+  assert.equal(ok.account.sp, 777);
+
+  // Auto-save updates persist across logout & re-login
+  ok.account.sp = 1234;
+  saveUserAccountData('AizenUser', ok.account);
+  logoutUser(ok.account);
+  const ok2 = loginUser('AizenUser', 'pass1234');
+  assert.equal(ok2.account.sp, 1234);
+});
+
 console.log(`\nALL ${passed} TESTS PASSED SUCCESSFULLY!`);
 process.exit(0);

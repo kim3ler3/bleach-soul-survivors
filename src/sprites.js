@@ -41,6 +41,7 @@ export const SPRITE_URLS = {
   toshiro_f2: './assets/toshiro_f2.png',
   toshiro_f3: './assets/toshiro_f3.png',
   toshiro_bankai: './assets/toshiro_bankai.png',
+  toshiro_adult_bankai: './assets/toshiro_adult_bankai.png',
 
   yamamoto_idle: './assets/yamamoto_sprite.png',
   yamamoto_f0: './assets/yamamoto_f0.png',
@@ -52,6 +53,10 @@ export const SPRITE_URLS = {
   // Dedicated full-body anime battle sprites for all 10 new playable characters!
   kenpachi_idle: './assets/kenpachi_sprite.png',
   aizen_idle: './assets/aizen_sprite.png',
+  aizen_f0: './assets/aizen_f0.png',
+  aizen_f1: './assets/aizen_f1.png',
+  aizen_f2: './assets/aizen_f2.png',
+  aizen_f3: './assets/aizen_f3.png',
   urahara_idle: './assets/urahara_sprite.png',
   rukia_idle: './assets/rukia_sprite.png',
   yoruichi_idle: './assets/yoruichi_sprite.png',
@@ -65,6 +70,7 @@ export const SPRITE_URLS = {
   kenpachi_bankai: './assets/kenpachi_bankai.png',
   aizen_bankai: './assets/aizen_bankai.png',
   urahara_bankai: './assets/urahara_bankai.png',
+  urahara_benihime_giant: './assets/urahara_benihime_giant.png',
   rukia_bankai: './assets/rukia_bankai.png',
   yoruichi_bankai: './assets/yoruichi_bankai.png',
   ulquiorra_bankai: './assets/ulquiorra_bankai.png',
@@ -244,7 +250,10 @@ export function drawShinigami(
   let hasStyleOverlay = false;
 
   // All 14 heroes have dedicated _bankai sprites in SPRITE_URLS
-  if (isFormBankai && SPRITE_URLS[`${hero.id}_bankai`]) {
+  if (isFormBankai && animOpts?.heroFormOverride && SPRITE_URLS[animOpts.heroFormOverride]) {
+    spriteKey = animOpts.heroFormOverride;
+    drawH = 104;
+  } else if (isFormBankai && SPRITE_URLS[`${hero.id}_bankai`]) {
     spriteKey = `${hero.id}_bankai`;
     drawH = ultActive ? 94 : 88;
   }

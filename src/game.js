@@ -25,6 +25,7 @@ import {
 } from './fx.js';
 import { updateWeaponsSystem, applyStatus } from './weapons.js';
 import { activateHeroUltimate, updateHeroUltimate } from './abilities.js';
+import { UltimateManager } from './ultimates/manager.js';
 
 function makeSeededRng(seedStr) {
   let h = 2166136261 >>> 0;
@@ -47,6 +48,7 @@ export class Game {
     this.ctx = canvas.getContext('2d');
     this.sfx = sfx;
     this.cinematics = new CinematicManager();
+    this.ultimates = new UltimateManager(this);
     this.tutorial = new TutorialManager(account, ui);
     this.hazards = new StageHazardManager();
     this._lastRenderMs = performance.now();
@@ -172,7 +174,7 @@ export class Game {
     window.addEventListener('pointercancel', endJoy);
   }
 
-  start(customSeed = null) {
+  start(customSeed = null, opts = null) {
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.pauseReasons.clear();
 
@@ -187,11 +189,12 @@ export class Game {
     this.rewardedOrbs = 0;
     this.resultShown = false;
 
+    if (opts?.heroId) this.account.selectedHero = opts.heroId;
     this.hero = HEROES.find(h => h.id === this.account.selectedHero) || HEROES[0];
     this.heroId = this.hero.id;
     this.stage = STAGES.find(s => s.id === this.account.selectedStage) || STAGES[0];
     this.diff = DIFFICULTIES.find(d => d.id === this.account.selectedDiff) || DIFFICULTIES[0];
-    this.mode = this.account.gameMode || 'story';
+    this.mode = opts?.mode || this.account.gameMode || 'story';
     this.noUpgrade = this.mode === 'noUpgrade';
     this.isAbyss = this.mode === 'abyss';
     this.abyssFloor = this.isAbyss ? Math.max(1, this.account.abyss?.selectedFloor || 1) : 0;
@@ -262,6 +265,7 @@ export class Game {
     this.nextEndlessBossTime = 315;
     this.bossRushTimer = 12;
     this.endless = this.mode === 'endless';
+    this.isTraining = this.mode === 'training';
     this.wave = 1;
     this.biomeShiftIdx = STAGES.findIndex(st => st.id === this.stage.id);
     this.reviveLeft = (!this.noUpgrade && this.account.awakenings?.hogyokuRevive) ? 1 : 0;
@@ -274,8 +278,11 @@ export class Game {
     this.hudTimer = 0;
     this.minimapTimer = 0;
     this.isMoving = false;
-    this.ultUnlocked = false;
-    this.ultCharge = 0;
+    this.ultimates?.expire('startRun');
+    this.ultUnlocked = this.isTraining ? true : false;
+    this.ultCharge = this.isTraining ? 100 : 0;
+    this.ultHeroFormOverride = null;
+    this.ultEnvEffect = null;
     this.ultTimer = 0;
     this.ultCooldown = 0;
     this.ultMaxTimer = 12;
@@ -337,6 +344,7 @@ export class Game {
   }
 
   dispose() {
+    this.ultimates?.dispose?.();
     this.cinematics?.dispose?.();
     this.sfx?.stopBgm?.(0.1);
   }
@@ -345,6 +353,7 @@ export class Game {
     this.running = false;
     this.pauseReasons.clear();
     if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.ultimates?.expire('stopToLobby');
     this.cinematics?.stop(this);
     this.sfx.stopBgm();
     this.ui.onReturnLobby();
@@ -462,6 +471,7 @@ export class Game {
   getDefMul() {
     let red = this._perm('def') * 0.02 + (this.passives.reiatsuBarrier || 0) * 0.07;
     if (this.ultTimer > 0 && this.hero.id === 'kenpachi') red += 0.35;
+    if (this.ultTimer > 0 && this.hero.id === 'yamamoto') red += 0.25;
     return Math.max(0.25, 1 - red);
   }
 
@@ -979,8 +989,21 @@ export class Game {
           p.hitSet.add(e);
           if (p.burn) applyStatus(this, e, 'burn');
           if (p.chill) applyStatus(this, e, 'chill');
+          if (p.confuse) applyStatus(this, e, 'confuse', p.confuse / 2.5);
+          if (p.mirrorBurstRad) {
+            const mRad = p.mirrorBurstRad;
+            const mNear = this.grid.query(e.x, e.y, mRad + 16);
+            for (const s of mNear) {
+              if (s !== e && !s.dead && s.hp > 0 && Math.hypot(s.x - e.x, s.y - e.y) <= mRad + s.radius) {
+                applyStatus(this, s, 'confuse', (p.confuse || 2.5) / 2.5);
+                this.damageEnemy(s, p.dmg * 0.65, p.weaponId, p.color, e.x, e.y);
+              }
+            }
+            this.fx.push({ type: 'mirrorShatter', x: e.x, y: e.y, r: mRad, color: p.color || '#e879f9', life: 0.34, maxLife: 0.34 });
+          }
           const pierceBonus = this.hero.id === 'uryu' ? (1 + p.hitSet.size * 0.10) : 1.0;
           this.damageEnemy(e, p.dmg * pierceBonus, p.weaponId, p.color, p.x, p.y, 1.0, !!p.guaranteedCrit);
+          if (p.reiatsuBurstOnHit) this.ultimates?.onHit(e, p.dmg, { proj: p });
 
           if (p.kind === 'iceOrb') {
             const splash = this.grid.query(p.x, p.y, p.blastRadius + 24);
@@ -1022,6 +1045,8 @@ export class Game {
       if (e.hitFlash > 0) e.hitFlash -= dt;
       if (e.slowTimer > 0) { e.slowTimer -= dt; if (e.slowTimer <= 0) e.slowFactor = 1; }
       if (e.frozenTimer > 0) e.frozenTimer -= dt;
+      if (e.bossFreezeImmunity > 0) e.bossFreezeImmunity -= dt;
+      if (e.defShredTimer > 0) { e.defShredTimer -= dt; if (e.defShredTimer <= 0) e.defShred = 0; }
       if (e.confuseTimer > 0) e.confuseTimer -= dt;
       if (e.markTimer > 0) e.markTimer -= dt;
 
@@ -1161,7 +1186,7 @@ export class Game {
         }
       }
 
-      if (dist < e.radius + 14) this.hurtPlayer(e.dmg);
+      if (dist < e.radius + 14) this.hurtPlayer(e.dmg * (e.weakenFactor || 1));
       const despawnDist = Math.max(1600, (Math.max(this.width, this.height) * 0.72) / Math.max(0.55, this.zoom) + 420);
       if (!e.boss && dist > despawnDist) this.enemies.splice(i, 1);
     }
@@ -1178,12 +1203,14 @@ export class Game {
     else if (this.hero.id === 'ulquiorra' && distToPlayer >= 230) mult *= 1.25;
     else if (this.hero.id === 'aizen' && e.confuseTimer > 0) mult *= 1.30;
     else if (this.hero.id === 'shunsui' && (e.hp / e.maxHp) <= 0.35) mult *= 1.60;
+    if (e.defShred > 0) mult *= (1 + e.defShred);
 
     const isCrit = forceCrit || (this.hero.id === 'shunsui' && e.markTimer > 0) || this.rand() < this.getCritChance();
     const dmg = Math.max(1, Math.round(amount * mult * (isCrit ? this.getCritDmgMul() : 1.0) * (0.94 + this.rand() * 0.12)));
     e.hp -= dmg;
     e.hitFlash = 0.09;
     if (weaponId) this.dmgByWeapon[weaponId] = (this.dmgByWeapon[weaponId] || 0) + dmg;
+    if (this.ultimates?.active && weaponId !== 'dot') this.ultimates.onHit(e, dmg, { weaponId });
     const isDot = (weaponId === 'burn' || weaponId === 'status' || weaponId === 'poison' || weaponId === 'dot');
     if (!isDot) {
       const isHeavyHit = dmg >= 95 || String(weaponId || '').includes('finisher');
@@ -1228,6 +1255,7 @@ export class Game {
       const idx = this.enemies.indexOf(e);
       if (idx !== -1) this.enemies.splice(idx, 1);
       this.kills++;
+      this.ultimates?.onEnemyKill(e);
       this.killStreak++;
       this.tutorial?.onAutoAttackKill();
       this.streakTimer = 4.2;
@@ -1301,6 +1329,7 @@ export class Game {
     if (this.activeBosses.length > 0) this.tookHitDuringBoss = true;
     this.dmgTaken += dmg;
     this.player.hp -= dmg;
+    this.ultimates?.onPlayerDamaged(dmg);
     this.player.invuln = 0.45;
     this.shake = 7 * (this.account.settings.shakeIntensity ?? 1);
     this.sfx.hit(); this.sfx.playVoice?.(this.heroId, 'hit_1', { priority: 1, duck: false });
@@ -1571,8 +1600,13 @@ export class Game {
     if (this.resultShown) return;
     this.resultShown = true;
     this.addPause('result');
+    this.ultimates?.expire(victory ? 'victory' : 'defeat');
     this.cinematics?.stop(this);
     this.sfx.stopBgm();
+    if (this.isTraining) {
+      this.ui.showResult?.(this, victory, 0, 0, []);
+      return;
+    }
 
     const prev = this.account.rewardedRuns[this.runId] || {
       sp: 0, orbs: 0, kills: 0, bossKills: 0, ultUses: 0, masteryXp: 0,
@@ -1832,6 +1866,7 @@ export class Game {
       attackStyle: this.player.attackStyle || 'horizontalSlash',
       attackContract: this.player.attackContract || null,
       dashTime: this.player.dashTime || 0,
+      heroFormOverride: this.ultHeroFormOverride || null,
     });
 
     // Shield ring if active

@@ -175,6 +175,47 @@ export function drawProjectiles(ctx, projectiles, enemyProjs, elapsed) {
       ctx.beginPath();
       ctx.ellipse(0, 0, p.radius * 1.3, Math.max(2.2, p.radius * 0.5 * Math.abs(spin)), 0, 0, Math.PI * 2);
       ctx.fill();
+    } else if (p.kind === 'quincy_arrow') {
+      const len = p.radius * 2.4;
+      ctx.strokeStyle = p.color || '#38bdf8';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-len, 0);
+      ctx.lineTo(len * 0.6, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(len * 0.9, 0);
+      ctx.lineTo(len * 0.25, -5.5);
+      ctx.lineTo(len * 0.4, 0);
+      ctx.lineTo(len * 0.25, 5.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (p.kind === 'kyoka_shard') {
+      const r = p.radius || 14;
+      // Glowing violet reiatsu trail behind the mirror blade
+      const tGrad = ctx.createLinearGradient(-r * 3.4, 0, r * 1.4, 0);
+      tGrad.addColorStop(0, 'rgba(168, 85, 247, 0)');
+      tGrad.addColorStop(0.65, 'rgba(192, 132, 252, 0.72)');
+      tGrad.addColorStop(1, 'rgba(245, 208, 254, 0.98)');
+      ctx.strokeStyle = tGrad;
+      ctx.lineWidth = r * 0.72;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-r * 3.2, 0); ctx.lineTo(r * 0.8, 0); ctx.stroke();
+      // Razor diamond Kyoka Suigetsu mirror shard
+      ctx.fillStyle = '#f5d0fe';
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.6, 0);
+      ctx.lineTo(0, -r * 0.68);
+      ctx.lineTo(-r * 1.1, 0);
+      ctx.lineTo(0, r * 0.68);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // White specular mirror gleam
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(r * 0.25, 0, r * 0.28, 0, Math.PI * 2); ctx.fill();
     } else if (p.kind === 'iceOrb') {
       ctx.fillStyle = p.color;
       ctx.beginPath();
@@ -286,14 +327,44 @@ export function drawFx(ctx, fxList) {
       ctx.beginPath();
       ctx.arc(f.x, f.y, r * 0.85, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (f.type === 'mirrorShatter') {
+      const rad = (f.r || 90) * (0.35 + t * 0.72);
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.strokeStyle = f.color || '#e879f9';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(f.x, f.y, rad, 0, Math.PI * 2); ctx.stroke();
+      // 6 flying diamond mirror shards
+      ctx.fillStyle = '#f5d0fe';
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 + t * 1.2;
+        const sx = f.x + Math.cos(a) * rad * 0.85;
+        const sy = f.y + Math.sin(a) * rad * 0.85;
+        ctx.save();
+        ctx.translate(sx, sy); ctx.rotate(a);
+        ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(0, -4); ctx.lineTo(-8, 0); ctx.lineTo(0, 4); ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
     } else if (f.type === 'kurohitsugi') {
-      const s = f.r * 1.45;
-      ctx.fillStyle = 'rgba(15, 6, 30, 0.82)';
-      ctx.strokeStyle = '#c084fc';
-      ctx.lineWidth = 3;
-      ctx.globalAlpha = 1 - t * 0.65;
-      ctx.fillRect(f.x - s / 2, f.y - s / 2, s, s);
-      ctx.strokeRect(f.x - s / 2, f.y - s / 2, s, s);
+      const w = f.r * 1.25;
+      const h = f.r * 1.75 * Math.min(1, t * 2.6 + 0.35);
+      const dx = w * 0.26, dy = w * 0.15;
+      const lx = f.x - w * 0.5, by = f.y + h * 0.22, ty = by - h;
+      ctx.globalAlpha = Math.max(0, 1 - t * 0.72);
+      // Right 3D face
+      ctx.fillStyle = 'rgba(10, 3, 22, 0.94)';
+      ctx.beginPath(); ctx.moveTo(lx + w, ty); ctx.lineTo(lx + w + dx, ty - dy); ctx.lineTo(lx + w + dx, by - dy); ctx.lineTo(lx + w, by); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 2; ctx.stroke();
+      // Top 3D face
+      ctx.fillStyle = 'rgba(34, 10, 64, 0.92)';
+      ctx.beginPath(); ctx.moveTo(lx, ty); ctx.lineTo(lx + dx, ty - dy); ctx.lineTo(lx + w + dx, ty - dy); ctx.lineTo(lx + w, ty); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#e879f9'; ctx.stroke();
+      // Front face + glowing cross lattice
+      ctx.fillStyle = 'rgba(18, 5, 38, 0.95)';
+      ctx.fillRect(lx, ty, w, h);
+      ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 2.6; ctx.strokeRect(lx, ty, w, h);
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(f.x, ty + 6); ctx.lineTo(f.x, by - 6); ctx.moveTo(lx + 6, ty + h * 0.5); ctx.lineTo(lx + w - 6, ty + h * 0.5); ctx.stroke();
     } else if (f.type === 'lightning') {
       ctx.strokeStyle = f.color;
       ctx.lineWidth = 3;
