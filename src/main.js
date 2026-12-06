@@ -23,6 +23,7 @@ import { PASSIVES } from './data/passives.js';
 import { STAGES, BOSSES, DIFFICULTIES, GAME_MODES, PERM_DEFS, TRANSCEND_PERM_DEFS, LIMIT_BREAK_TIERS, AWAKENING_DEFS } from './data/stages.js';
 import { ACHIEVEMENTS } from './data/achievements.js';
 import { loadAccount, saveAccount, STAGE_ORDER, getStageUnlockDescription, getModeUnlockDescription, getDiffUnlockDescription, createDefaultAccount, exportAccountJson, importAccountJson } from './save/storage.js';
+import { getActiveSession, listRegisteredUsers, saveUserAccountData, loadUserAccountData, registerUser, loginUser, logoutUser } from './save/auth.js';
 import { SoundEngine } from './audio.js';
 import { Game } from './game.js';
 
